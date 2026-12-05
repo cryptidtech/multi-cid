@@ -120,6 +120,26 @@ mod tests {
     }
 
     #[test]
+    fn test_cidv0_serde_json_escaped_encoding() {
+        let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
+        hasher.update(b"for great justice, move every zig!");
+        let v0 = cid::Builder::default()
+            .with_hash(&hasher.try_build().unwrap())
+            .try_build()
+            .unwrap();
+
+        // The unicode escape in the "encoding" value forces serde_json to
+        // allocate an owned String instead of borrowing a slice of the input
+        // buffer, exercising the same codepath that non-zero-copy formats
+        // (e.g. TOML) hit on every string. Deserializing the field as `&str`
+        // cannot accept an owned string and errors; `String` can.
+        let s = "{\"version\":0,\"encoding\":\"d\\u0061g-pb\",\"hash\":{\"codec\":\"sha2-256\",\"hash\":\"f20e28c7aeb3a876b25ed822472e47a696fe25214c1672f0972195f9b64eea41e7e\"}}";
+        let decoded: cid::Cid =
+            serde_json::from_str(s).expect("owned codec string must deserialize");
+        assert_eq!(decoded, v0);
+    }
+
+    #[test]
     fn test_cidv1_serde_encoded_string() {
         let mut hasher = mh::Builder::new(Codec::Sha3512).unwrap();
         hasher.update(b"for great justice, move every zig!");

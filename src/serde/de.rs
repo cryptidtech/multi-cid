@@ -58,9 +58,9 @@ impl<'de> Deserialize<'de> for Cid {
                             if target_codec.is_some() {
                                 return Err(Error::duplicate_field("encoding"));
                             }
-                            let s: &str = map.next_value()?;
+                            let s: String = map.next_value()?;
                             target_codec = Some(
-                                Codec::try_from(s)
+                                Codec::try_from(s.as_str())
                                     .map_err(|_| Error::custom("invalid cid encoding"))?,
                             );
                         }
