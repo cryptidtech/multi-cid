@@ -7,8 +7,32 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+
+### Added
+
+- The sealed VBARE wire form. The `vbare` feature gives the `Cid::seal` and `Cid::open` methods of the `multi-util` `VbareValue` trait, the `CidVersioned` envelope of the `cid/v1.bare` schema, the `SCHEMA_VERSION` constant, the error type `serde::vbare::WireError` (`#[non_exhaustive]`, with `Decode` and `Encode` kinds), and the `serde::vbare::cid_v1` module of the compiled schema. `seal` writes the schema version as a little-endian `u16` and then the BARE body: the `uint` varint of the version codec, the `uint` varint of the target codec, and the `data` of the sealed message of the nested multihash, with its own version header. `open` rejects a truncated input, an unknown version, a non-shortest varint, a varint above 64 bits, trailing bytes behind the body, a well-formed body whose codec code the codec table does not know, and a nested multihash that does not open. Sealed pins: the CID v1 of the sha2-256 multihash of `multihash`, targeting dag-cbor, seals as `01 00 01 71 24 01 00 12 20 9c bc 07 c3 ... 3e 2c be 47`, which carries its multiformats bytes behind the two-byte schema header, the two codec varints, and the length varuint of the hash, and the null CID seals as `01 00 01 00 04 01 00 00 00`.
+- The `schemas/vbare/cid/v1.bare` schema document and the `build.rs` that compiles the `schemas/vbare` directory into the `serde::vbare::generated` module at build time.
+- With `serde` and `vbare`, binary formats carry the sealed bytes of a CID, and human-readable formats keep the struct of the version, the codec name, and the multihash. One serialized value is exactly one sealed message, so an input with trailing bytes behind the body rejects.
+- The `std` feature. The default build carries it as before in effect, and `vbare` turns it on, because the `vbare` runtime needs `std`.
+- Five integration test targets, `serde_multiformats_binary`, `serde_multiformats_readable`, `serde_vbare`, `vbare_tests`, and `cross_form_tests`, which carry the pins and the edge cases of the two wire forms. The compact binary pins and the readable tokens of the 0.4 inline `src/serde` test module carry verbatim, so the default binary and readable serde bytes match the 0.4 ones. The cross-form tests run in a build with `multiformats` and `vbare` and without `serde`: the BARE body of a CID v1 carries the same two codec varints as its multiformats bytes, the `data` of the body is the sealed message of the nested multihash, and each form keeps one framing.
+
+### Changed
+
+- BREAKING. The crate requires exactly one wire form behind `serde`, as multi-util 3.0, multi-codec 4.1, and multi-hash 5.0 already do. The `serde` feature no longer implies one form by itself: `serde` with neither or both of `multiformats` and `vbare` is a compile error. A default build carries `std`, `serde`, `multiformats`, and `dag_cbor`, so the default binary serde bytes keep the 0.4 tag 42 envelope form. To use serde over the sealed VBARE form, disable the defaults:
+
+  ```toml
+  multi-cid = { version = "0.5.0", default-features = false, features = ["std", "serde", "vbare", "dag_cbor"] }
+  ```
+
+- BREAKING. The byte conversions of `Cid` (`From<Cid>` for `Vec<u8>`, and `TryFrom<&[u8]>` with `TryDecodeFrom`) no longer stay unconditional: they live in the `multiformats` feature. A build with `default-features = false` and no wire form carries no byte conversions, because the two forms have different bytes. A build with the `multiformats` feature keeps them, as 0.4 did. In a `vbare`-only build, `Cid::seal` and `Cid::open` carry the byte conversions of that form.
+- A binary `Deserialize` of a `Cid` now rejects an input that carries trailing bytes behind the multihash, because one serialized value is one CID. The public `TryFrom<&[u8]>` and `TryDecodeFrom` conversions keep their tolerant stream-decode semantics, and `TryDecodeFrom` returns the remaining bytes. In a `dag_cbor` build, the IPLD DAG-CBOR tag 42 envelope decode keeps the 0.4 rules inside the envelope.
+- The readable serde form takes an owned codec name string, so `toml` and other string-map formats decode a `Cid` without a borrow violation. No public signature changes; the `Deserialize` impl accepts both.
+- The `dag_cbor` feature carries `multi-cbor` with `default-features = false` and the `tags` feature.
+
 ### CI
 
+- The crate no longer builds with `--all-features`, which now carries both wire forms. The MSRV check, lint, build, and test steps run once per valid feature set: the multiformats build (the default), the vbare build, and both forms without serde.
 - Added a macOS build job covering aarch64-apple-darwin and x86_64-apple-darwin on the self-hosted macOS runner pool.
 
 ## [0.3.0] - 2026-10-08
@@ -68,6 +92,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Notes
 
 - The `multi-base`, `multi-codec`, `multi-hash`, `multi-trait`, and `multi-util` dependencies use the published crates.io versions.
+
+[0.5.0]: https://github.com/cryptidtech/multi-cid/releases/tag/v0.5.0
 
 [0.3.0]: https://github.com/cryptidtech/multi-cid/releases/tag/v0.3.0
 
