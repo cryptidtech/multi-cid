@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The multiformats wire form of [`crate::Cid`]: the unsigned varint of the
+//! version codec, the unsigned varint of the target codec, and the
+//! multiformats bytes of the multihash
+//!
+//! Present only with the `multiformats` feature. This module holds every
+//! `multi-trait` impl of [`Cid`] and the multiformats byte conversions. A
+//! CID v0 carries no version and target codec varints; its bytes are only
+//! the multiformats bytes of its multihash. With the `serde` feature, the
+//! binary serde form of a CID is these bytes, strict about trailing data,
+//! and with the `dag_cbor` feature it is the IPLD DAG-CBOR tag 42 envelope
+//! over them.
+//!
+//! ```
+//! use multi_codec::Codec;
+//! use multi_cid::{cid, Cid};
+//! use multi_hash::Builder;
+//! use multi_trait::TryDecodeFrom;
+//!
+//! let mut builder = Builder::new(Codec::Sha2256).unwrap();
+//! builder.update(b"multihash");
+//! let cid = cid::Builder::new(Codec::Cidv1)
+//!     .with_target_codec(Codec::DagCbor)
+//!     .with_hash(&builder.try_build().unwrap())
+//!     .try_build()
+//!     .unwrap();
+//!
+//! // The multiformats bytes of a CID v1: the varint of the Cid version
+//! // codec, the varint of the target codec, and the multihash bytes
+//! let bytes: Vec<u8> = cid.clone().into();
+//! assert_eq!(&bytes[..2], &[0x01, 0x71]);
+//!
+//! // Decode the value at the start of the bytes
+//! let (decoded, remaining) = Cid::try_decode_from(&bytes).unwrap();
+//! assert_eq!(decoded, cid);
+//! assert_eq!(remaining, b"");
+//! # Ok::<(), multi_cid::Error>(())
+//! ```
+
+use crate::{Cid, Error};
+use multi_codec::Codec;
+use multi_hash::Multihash;
+use multi_trait::{EncodeInto, EncodeIntoBuffer, TryDecodeFrom};
+use multi_util::CodecInfo;
+
+/// The multiformats bytes of `value`: the varint of the version codec, the
+/// varint of the target codec, and the multiformats bytes of the multihash,
+/// exactly as the binary serde form writes them
+///
+/// A CID v0 carries no version and target codec varints; its bytes are only
+/// the multiformats bytes of its multihash.
+#[cfg(feature = "serde")]
+pub(crate) fn to_wire(value: &Cid) -> Vec<u8> {
+    value.clone().into()
+}
+
+/// The CID of one multiformats byte string, exactly as the binary serde
+/// form reads it
+///
+/// One serialized value is exactly one CID, so an input that carries bytes
+/// behind the multihash rejects. With the `dag_cbor` feature the binary
+/// serde form reads the IPLD DAG-CBOR tag 42 envelope instead, whose decode
+/// carries its own rules, so this decode carries only the builds without
+/// the `dag_cbor` feature.
+///
+/// # Errors
+///
+/// Returns the errors of the [`TryDecodeFrom`] decode of a CID: a malformed
+/// varint, an unknown codec, or a digest length above the remaining buffer,
+/// and [`multi_codec::Error::TrailingData`] for an input that continues
+/// after the multihash.
+#[cfg(all(feature = "serde", not(feature = "dag_cbor")))]
+pub(crate) fn from_wire(bytes: &[u8]) -> Result<Cid, Error> {
+    let (cid, remaining) = Cid::try_decode_from(bytes)?;
+    if !remaining.is_empty() {
+        return Err(Error::Multicodec(multi_codec::Error::TrailingData {
+            consumed: bytes.len() - remaining.len(),
+            remaining: remaining.len(),
+        }));
+    }
+    Ok(cid)
+}
+
+/// Serialize the multiformats bytes of a CID
+impl From<Cid> for Vec<u8> {
+    fn from(cid: Cid) -> Self {
+        let mut v = Self::default();
+        // if we're not a v0 Cid, add in the version and the encoding codec
+        if cid.codec() != Codec::Identity {
+            // add in the Cid codec
+            let codec_bytes: Self = cid.codec.into();
+            v.extend_from_slice(&codec_bytes);
+            // add in the target encoding codec
+            let target_bytes: Self = cid.target_codec.into();
+            v.extend_from_slice(&target_bytes);
+        }
+        // add in the multihash data
+        let hash_bytes: Self = cid.hash.into();
+        v.extend_from_slice(&hash_bytes);
+        v
+    }
+}
+
+impl EncodeInto for Cid {
+    fn encode_into(&self) -> Vec<u8> {
+        self.clone().into()
+    }
+}
+
+impl EncodeIntoBuffer for Cid {
+    fn encode_into_buffer(&self, buffer: &mut Vec<u8>) {
+        buffer.extend_from_slice(&self.clone().encode_into());
+    }
+}
+
+/// Try to deserialize a CID from the multiformats bytes at the start of
+/// `bytes`
+///
+/// This impl does not reject bytes behind one CID: it decodes the first
+/// value and drops the rest. One serialized value of the serde form is
+/// exactly one CID, so the binary serde form rejects trailing bytes through
+/// its own `from_wire` decode instead. Callers parsing a byte stream that
+/// may carry trailing data keep this `TryFrom` form, which decodes the
+/// first value and ignores the rest.
+impl<'a> TryFrom<&'a [u8]> for Cid {
+    type Error = Error;
+
+    fn try_from(s: &'a [u8]) -> Result<Self, Self::Error> {
+        let (cid, _) = Self::try_decode_from(s)?;
+        Ok(cid)
+    }
+}
+
+/// Try to deserialize a CID from a byte slice and also return the position
+/// in the byte slice after the value
+impl<'a> TryDecodeFrom<'a> for Cid {
+    type Error = Error;
+
+    fn try_decode_from(bytes: &'a [u8]) -> Result<(Self, &'a [u8]), Self::Error> {
+        // decode the codec at the start
+        let (codec, ptr) = Codec::try_decode_from(bytes)?;
+        let (codec, target_codec, hash, ptr) = match codec {
+            // the codec is a modern Cid codec
+            Codec::Cidv1 | Codec::Cidv2 | Codec::Cidv3 => {
+                // decode the target encoding codec
+                let (target_codec, ptr) = Codec::try_decode_from(ptr)?;
+
+                // decode the multihash
+                let (hash, ptr) = Multihash::try_decode_from(ptr)?;
+
+                (codec, target_codec, hash, ptr)
+            }
+            _ => {
+                // everything else we assume is just a multihash codec
+                let (hash, ptr) = Multihash::try_decode_from(bytes)?;
+
+                (Codec::Identity, Codec::DagPb, hash, ptr)
+            }
+        };
+
+        Ok((
+            Self {
+                codec,
+                target_codec,
+                hash,
+            },
+            ptr,
+        ))
+    }
+}
