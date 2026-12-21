@@ -1,263 +1,56 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Serde (de)serialization for [`crate::Cid`]
+//! The wire forms and the serde traits of [`crate::Cid`]
+//!
+//! Each wire form lives in its own module, behind its own feature:
+//!
+//! - `multiformats` (the `multiformats` feature): the multiformats bytes of
+//!   a CID, the varint of the version codec, the varint of the target
+//!   codec, and the multiformats bytes of the multihash, with the
+//!   `multi-trait` impls of `Cid`. With the `dag_cbor` feature the binary
+//!   serde form wraps those bytes in the IPLD DAG-CBOR tag 42 envelope.
+//! - `vbare` (the `vbare` feature): the sealed VBARE message, with
+//!   `Cid::seal` and `Cid::open` through `VbareValue`. A codec and the
+//!   target codec ride as BARE `uint`, and the hash rides as BARE `data`
+//!   that holds the sealed message of the nested multihash, with its own
+//!   version header.
+//!
+//! The `Serialize` and `Deserialize` impls of `Cid` (the `serde` feature)
+//! do not depend on the wire form beyond the bytes. Human-readable formats
+//! carry the struct of the version, the codec name, and the multihash, the
+//! readable form of every build. Binary formats carry the bytes of the one
+//! wire form that the build enables. The serde traits need exactly one wire
+//! form, so a build with `serde` and neither or both of `multiformats` and
+//! `vbare` does not compile.
+
+#[cfg(all(
+    feature = "serde",
+    not(any(feature = "multiformats", feature = "vbare"))
+))]
+compile_error!(
+    "the `serde` feature needs one wire form: enable the `multiformats` or the `vbare` feature"
+);
+
+#[cfg(all(feature = "serde", feature = "multiformats", feature = "vbare"))]
+compile_error!(
+    "the `serde` feature takes one wire form: enable the `multiformats` or the `vbare` feature, not both"
+);
+
+#[cfg(feature = "multiformats")]
+pub mod multiformats;
+
+#[cfg(feature = "vbare")]
+pub mod vbare;
+
+/// The one wire form of the binary serde form
+#[cfg(all(feature = "serde", feature = "multiformats", not(feature = "vbare")))]
+use self::multiformats as wire;
+
+/// The one wire form of the binary serde form
+#[cfg(all(feature = "serde", feature = "vbare", not(feature = "multiformats")))]
+use self::vbare as wire;
+
+#[cfg(all(feature = "serde", any(feature = "multiformats", feature = "vbare")))]
 mod de;
+
+#[cfg(all(feature = "serde", any(feature = "multiformats", feature = "vbare")))]
 mod ser;
-
-#[cfg(test)]
-mod tests {
-    use crate::cid;
-    use multi_codec::Codec;
-    use multi_hash::mh;
-    use multi_trait::Null;
-    use serde_test::{assert_tokens, Configure, Token};
-
-    #[test]
-    fn test_cidv0_serde_encoded_string() {
-        let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
-        hasher.update(b"for great justice, move every zig!");
-        let v0 = cid::Builder::default()
-            .with_hash(&hasher.try_build().unwrap())
-            .try_build_legacy_encoded()
-            .unwrap();
-
-        assert_tokens(
-            &v0.readable(),
-            &[Token::BorrowedStr(
-                "Qmdb16CztyugMSs5anEPrJ6bLeo39bTGcM13zNPqjqUidT",
-            )],
-        );
-    }
-
-    #[test]
-    fn test_cidv0_serde_readable() {
-        let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
-        hasher.update(b"for great justice, move every zig!");
-        let v0 = cid::Builder::default()
-            .with_hash(&hasher.try_build().unwrap())
-            .try_build()
-            .unwrap();
-
-        assert_tokens(
-            &v0.readable(),
-            &[
-                Token::Struct {
-                    name: "cid",
-                    len: 3,
-                },
-                Token::BorrowedStr("version"),
-                Token::U64(0),
-                Token::BorrowedStr("encoding"),
-                Token::BorrowedStr("dag-pb"),
-                Token::BorrowedStr("hash"),
-                Token::Struct {
-                    name: "multihash",
-                    len: 2,
-                },
-                Token::BorrowedStr("codec"),
-                Token::BorrowedStr("sha2-256"),
-                Token::BorrowedStr("hash"),
-                Token::BorrowedStr(
-                    "f20e28c7aeb3a876b25ed822472e47a696fe25214c1672f0972195f9b64eea41e7e",
-                ),
-                Token::StructEnd,
-                Token::StructEnd,
-            ],
-        );
-    }
-
-    #[test]
-    fn test_cidv0_serde_json() {
-        let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
-        hasher.update(b"for great justice, move every zig!");
-        let v0 = cid::Builder::default()
-            .with_hash(&hasher.try_build().unwrap())
-            .try_build()
-            .unwrap();
-
-        let s = serde_json::to_string(&v0).unwrap();
-        assert_eq!(s, "{\"version\":0,\"encoding\":\"dag-pb\",\"hash\":{\"codec\":\"sha2-256\",\"hash\":\"f20e28c7aeb3a876b25ed822472e47a696fe25214c1672f0972195f9b64eea41e7e\"}}");
-        assert_eq!(v0, serde_json::from_str(&s).unwrap());
-    }
-
-    #[cfg(not(feature = "dag_cbor"))]
-    #[test]
-    fn test_cidv0_serde_cbor() {
-        let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
-        hasher.update(b"for great justice, move every zig!");
-        let v0 = cid::Builder::default()
-            .with_hash(&hasher.try_build().unwrap())
-            .try_build()
-            .unwrap();
-
-        let v = multi_cbor::to_vec(&v0).unwrap();
-        assert_eq!(
-            v,
-            hex::decode("58221220e28c7aeb3a876b25ed822472e47a696fe25214c1672f0972195f9b64eea41e7e")
-                .unwrap()
-        );
-        assert_eq!(v0, multi_cbor::from_slice(&v).unwrap());
-    }
-
-    #[cfg(feature = "dag_cbor")]
-    #[test]
-    fn test_cidv0_serde_dag_cbor() {
-        let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
-        hasher.update(b"for great justice, move every zig!");
-        let v0 = cid::Builder::default()
-            .with_hash(&hasher.try_build().unwrap())
-            .try_build()
-            .unwrap();
-
-        let v = multi_cbor::to_vec(&v0).unwrap();
-        assert_eq!(
-            v,
-            hex::decode(
-                "d82a5823001220e28c7aeb3a876b25ed822472e47a696fe25214c1672f0972195f9b64eea41e7e"
-            )
-            .unwrap()
-        );
-        assert_eq!(v0, multi_cbor::from_slice(&v).unwrap());
-    }
-
-    #[test]
-    fn test_cidv1_serde_encoded_string() {
-        let mut hasher = mh::Builder::new(Codec::Sha3512).unwrap();
-        hasher.update(b"for great justice, move every zig!");
-        let v1 = cid::Builder::new(Codec::Cidv1)
-            .with_target_codec(Codec::DagCbor)
-            .with_hash(&hasher.try_build().unwrap())
-            .try_build_encoded()
-            .unwrap();
-
-        assert_tokens(
-            &v1.readable(),
-            &[Token::BorrowedStr(
-                "zBwWX6osYqv4RE9txKLpnJsiQ9kKAdRhhkmeBvsQtFVw69VXwfhxiBxstMsNXbuhsCqKoppSS3GPKQBW3tWB4CtUNUTo3",
-            )],
-        );
-    }
-
-    #[test]
-    fn test_cidv1_serde_readable() {
-        let mut hasher = mh::Builder::new(Codec::Sha3512).unwrap();
-        hasher.update(b"for great justice, move every zig!");
-        let v1 = cid::Builder::new(Codec::Cidv1)
-            .with_target_codec(Codec::DagCbor)
-            .with_hash(&hasher.try_build().unwrap())
-            .try_build()
-            .unwrap();
-
-        assert_tokens(
-            &v1.readable(),
-            &[
-                Token::Struct {
-                    name: "cid",
-                    len: 3,
-                },
-                Token::BorrowedStr("version"),
-                Token::U64(1),
-                Token::BorrowedStr("encoding"),
-                Token::BorrowedStr("dag-cbor"),
-                Token::BorrowedStr("hash"),
-                Token::Struct { name: "multihash", len: 2, },
-                Token::BorrowedStr("codec"),
-                Token::BorrowedStr("sha3-512"),
-                Token::BorrowedStr("hash"),
-                Token::BorrowedStr("f405792dad96085b6076b8e4e63b578c90d0336bcaadef4f24704df866149526a1e6d23f89e218ad3f6172a7e26e6e37a3dea728e5f232e41696ad286bcca9201be"),
-                Token::StructEnd,
-                Token::StructEnd,
-            ],
-        );
-    }
-
-    #[cfg(not(feature = "dag_cbor"))]
-    #[test]
-    fn test_cidv1_serde_cbor() {
-        let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
-        hasher.update(b"for great justice, move every zig!");
-        let v1 = cid::Builder::new(Codec::Cidv1)
-            .with_target_codec(Codec::Raw)
-            .with_hash(&hasher.try_build().unwrap())
-            .try_build()
-            .unwrap();
-
-        let v = multi_cbor::to_vec(&v1).unwrap();
-        assert_eq!(
-            v,
-            hex::decode(
-                "582401551220e28c7aeb3a876b25ed822472e47a696fe25214c1672f0972195f9b64eea41e7e"
-            )
-            .unwrap()
-        );
-        assert_eq!(v1, multi_cbor::from_slice(&v).unwrap());
-    }
-
-    #[cfg(feature = "dag_cbor")]
-    #[test]
-    fn test_cidv1_serde_dag_cbor() {
-        let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
-        hasher.update(b"for great justice, move every zig!");
-        let v1 = cid::Builder::new(Codec::Cidv1)
-            .with_target_codec(Codec::Raw)
-            .with_hash(&hasher.try_build().unwrap())
-            .try_build()
-            .unwrap();
-
-        let v = multi_cbor::to_vec(&v1).unwrap();
-        assert_eq!(v, hex::decode("d82a58250001551220e28c7aeb3a876b25ed822472e47a696fe25214c1672f0972195f9b64eea41e7e").unwrap());
-        assert_eq!(v1, multi_cbor::from_slice(&v).unwrap());
-    }
-
-    #[cfg(not(feature = "dag_cbor"))]
-    #[test]
-    fn test_null_cid_serde_compact() {
-        let c = cid::Cid::null();
-        assert_tokens(&c.compact(), &[Token::BorrowedBytes(&[1, 0, 0, 0])]);
-    }
-
-    #[cfg(feature = "dag_cbor")]
-    #[test]
-    fn test_null_cid_serde_cbor() {
-        let c = cid::Cid::null();
-        // With dag_cbor feature, CIDs are serialized as CBOR tag 42 with the CID bytes
-        let v = multi_cbor::to_vec(&c).unwrap();
-        // d82a = CBOR tag 42, 45 = bytes(5), 00 = identity codec, 01000000 = null CID bytes
-        assert_eq!(v, hex::decode("d82a450001000000").unwrap());
-        assert_eq!(c, multi_cbor::from_slice(&v).unwrap());
-    }
-
-    #[test]
-    fn test_null_cid_serde_readable() {
-        let c = cid::Cid::null();
-        assert_tokens(
-            &c.readable(),
-            &[
-                Token::Struct {
-                    name: "cid",
-                    len: 3,
-                },
-                Token::BorrowedStr("version"),
-                Token::U64(1),
-                Token::BorrowedStr("encoding"),
-                Token::BorrowedStr("identity"),
-                Token::BorrowedStr("hash"),
-                Token::Struct {
-                    name: "multihash",
-                    len: 2,
-                },
-                Token::BorrowedStr("codec"),
-                Token::BorrowedStr("identity"),
-                Token::BorrowedStr("hash"),
-                Token::BorrowedStr("f00"),
-                Token::StructEnd,
-                Token::StructEnd,
-            ],
-        );
-    }
-
-    #[test]
-    fn test_encoded_null_cid_serde_readable() {
-        let c: cid::EncodedCid = cid::Cid::null().into();
-        assert_tokens(&c.readable(), &[Token::BorrowedStr("z2UzHM")]);
-    }
-}

@@ -4,7 +4,7 @@ use core::fmt;
 use multi_base::Base;
 use multi_codec::Codec;
 use multi_hash::Multihash;
-use multi_trait::{EncodeInto, EncodeIntoBuffer, Null, TryDecodeFrom};
+use multi_trait::Null;
 use multi_util::{
     Base58Encoder, BaseEncoded, BaseEncoder, CodecInfo, DetectedEncoder, EncodingInfo,
 };
@@ -107,82 +107,6 @@ impl EncodingInfo for Cid {
             // all others like Base32Lower
             Base::Base32Lower
         }
-    }
-}
-
-impl From<Cid> for Vec<u8> {
-    fn from(cid: Cid) -> Self {
-        let mut v = Self::default();
-        // if we're not a v0 Cid, add in the version and the encoding codec
-        if cid.codec() != Codec::Identity {
-            // add in the Cid codec
-            let codec_bytes: Self = cid.codec.into();
-            v.extend_from_slice(&codec_bytes);
-            // add in the target encoding codec
-            let target_bytes: Self = cid.target_codec.into();
-            v.extend_from_slice(&target_bytes);
-        }
-        // add in the multihash data
-        let hash_bytes: Self = cid.hash.into();
-        v.extend_from_slice(&hash_bytes);
-        v
-    }
-}
-
-impl EncodeInto for Cid {
-    fn encode_into(&self) -> Vec<u8> {
-        self.clone().into()
-    }
-}
-
-impl EncodeIntoBuffer for Cid {
-    fn encode_into_buffer(&self, buffer: &mut Vec<u8>) {
-        buffer.extend_from_slice(&self.clone().encode_into());
-    }
-}
-
-impl<'a> TryFrom<&'a [u8]> for Cid {
-    type Error = Error;
-
-    fn try_from(s: &'a [u8]) -> Result<Self, Self::Error> {
-        let (mh, _) = Self::try_decode_from(s)?;
-        Ok(mh)
-    }
-}
-
-impl<'a> TryDecodeFrom<'a> for Cid {
-    type Error = Error;
-
-    fn try_decode_from(bytes: &'a [u8]) -> Result<(Self, &'a [u8]), Self::Error> {
-        // decode the codec at the start
-        let (codec, ptr) = Codec::try_decode_from(bytes)?;
-        let (codec, target_codec, hash, ptr) = match codec {
-            // the codec is a modern Cid codec
-            Codec::Cidv1 | Codec::Cidv2 | Codec::Cidv3 => {
-                // decode the target encoding codec
-                let (target_codec, ptr) = Codec::try_decode_from(ptr)?;
-
-                // decode the multihash
-                let (hash, ptr) = Multihash::try_decode_from(ptr)?;
-
-                (codec, target_codec, hash, ptr)
-            }
-            _ => {
-                // everything else we assume is just a multihash codec
-                let (hash, ptr) = Multihash::try_decode_from(bytes)?;
-
-                (Codec::Identity, Codec::DagPb, hash, ptr)
-            }
-        };
-
-        Ok((
-            Self {
-                codec,
-                target_codec,
-                hash,
-            },
-            ptr,
-        ))
     }
 }
 
@@ -325,6 +249,7 @@ mod tests {
         assert_eq!(Codec::Sha2256, v0.hash.codec());
     }
 
+    #[cfg(feature = "multiformats")]
     #[test]
     fn test_unknown_decode() {
         // this does not assume it is a legacy v0 encoded CID
@@ -366,6 +291,7 @@ mod tests {
         assert_eq!(v0_1.hash, v0_5.hash);
     }
 
+    #[cfg(feature = "multiformats")]
     #[test]
     fn test_v0_binary_roundtrip() {
         let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
@@ -378,6 +304,7 @@ mod tests {
         assert_eq!(v0, Cid::try_from(v.as_ref()).unwrap());
     }
 
+    #[cfg(feature = "multiformats")]
     #[test]
     fn test_v0_encoded_roundtrip() {
         let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
@@ -406,6 +333,7 @@ mod tests {
         assert_eq!(Codec::Sha3512, v1.hash.codec());
     }
 
+    #[cfg(feature = "multiformats")]
     #[test]
     fn test_v1_binary_roundtrip() {
         let mut hasher = mh::Builder::new(Codec::Sha3512).unwrap();
@@ -419,6 +347,7 @@ mod tests {
         assert_eq!(v1, Cid::try_from(v.as_ref()).unwrap());
     }
 
+    #[cfg(feature = "multiformats")]
     #[test]
     fn test_v1_encoded_roundtrip() {
         let mut hasher = mh::Builder::new(Codec::Sha3256).unwrap();
