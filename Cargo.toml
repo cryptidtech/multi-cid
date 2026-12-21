@@ -1,6 +1,6 @@
 [package]
 name = "multi-cid"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 rust-version = "1.99"
 authors = ["Dave Grantham <dwg@linuxprogrammer.org>"]
@@ -29,26 +29,12 @@ std = [
 # DAG-CBOR tag 42 envelope under the `dag_cbor` feature. The code lives
 # in `serde::multiformats`.
 multiformats = ["multi-codec/multiformats", "multi-hash/multiformats", "multi-util/multiformats"]
-# The serde traits of `Cid`. They need exactly one wire form: `serde`
-# with neither or both of `multiformats` and `vbare` is a compile error.
-serde = ["dep:serde", "multi-codec/serde", "multi-hash/serde", "multi-util/serde"]
-# The sealed VBARE wire form: `CidVersioned`, the schemas of `schemas/vbare`,
-# `Cid::seal` and `Cid::open`, and with `serde` the sealed bytes of the
-# binary serde form. The hash of a CID rides as BARE `data` that carries the
-# sealed message of the nested multihash, with its own version header. The
-# code lives in `serde::vbare`. The `vbare` runtime needs `std`.
-vbare = [
-    "std",
-    "dep:anyhow",
-    "dep:vbare",
-    "dep:vbare-compiler",
-    "multi-codec/vbare",
-    "multi-hash/vbare",
-    "multi-util/vbare",
-]
-# DAG-CBOR tag 42 links via `multi-cbor`. The `multi-cbor` crate stays as
-# it is: `dag_cbor` carries it under every wire form, and the tag 42
-# envelope itself belongs to the multiformats form.
+# The serde traits of `Cid`. They carry the multiformats wire form: `serde`
+# enables `multiformats`, so the binary serde bytes of a CID are its
+# multiformats bytes.
+serde = ["dep:serde", "multiformats", "multi-codec/serde", "multi-hash/serde", "multi-util/serde"]
+# DAG-CBOR tag 42 links via `multi-cbor`. The tag 42 envelope is an
+# encoding of the multiformats bytes, not a second wire form.
 dag_cbor = ["dep:multi-cbor", "multi-cbor/tags"]
 # Feature names required by the shared family CI workflow test step. No code
 # in this crate gates on these yet.
@@ -57,7 +43,6 @@ legacy_chacha20_fallback = []
 wasm = []
 
 [dependencies]
-anyhow = { version = "1", optional = true }
 multi-base = { version = "1.1", default-features = false }
 multi-cbor = { version = "0.2", default-features = false, optional = true }
 multi-codec = { version = "4.1", default-features = false }
@@ -69,7 +54,6 @@ serde = { version = "1.0", default-features = false, features = [
   "alloc",
   "derive",
 ], optional = true }
-vbare = { version = "0.2", optional = true }
 
 [dev-dependencies]
 criterion = "0.8"
@@ -82,9 +66,6 @@ multi-cbor = { version = "0.2", default-features = false, features = ["tags"] }
 proptest = "1.11"
 serde_json = "1.0"
 serde_test = "1.0"
-
-[build-dependencies]
-vbare-compiler = { version = "0.2", optional = true }
 
 [[bench]]
 name = "multicid_bench"
@@ -101,21 +82,6 @@ required-features = ["serde", "multiformats"]
 name = "serde_multiformats_readable"
 path = "tests/serde_multiformats_readable.rs"
 required-features = ["serde", "multiformats"]
-
-[[test]]
-name = "serde_vbare"
-path = "tests/serde_vbare.rs"
-required-features = ["serde", "vbare"]
-
-[[test]]
-name = "vbare_tests"
-path = "tests/vbare_tests.rs"
-required-features = ["vbare"]
-
-[[test]]
-name = "cross_form_tests"
-path = "tests/cross_form_tests.rs"
-required-features = ["multiformats", "vbare"]
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }

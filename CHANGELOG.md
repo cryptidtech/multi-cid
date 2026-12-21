@@ -7,6 +7,25 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-21
+
+### Removed
+
+- BREAKING. The sealed VBARE wire form. The crate carries only the multiformats serialization.
+- BREAKING. The `vbare` feature, the optional `vbare` and `anyhow` dependencies, and the optional `vbare-compiler` build dependency.
+- BREAKING. The `schemas/vbare` schema directory and the `build.rs` that compiled it.
+- BREAKING. The `serde::vbare` module. It held the sealed serde impls, `Cid::seal`, and `Cid::open`. The prelude no longer re-exports `cid_v1`, `CidVersioned`, `Versioned`, `SCHEMA_VERSION`, `WireError`, or `VbareValue`.
+- The three integration test targets of the sealed form: `serde_vbare`, `vbare_tests`, and `cross_form_tests`.
+- The one-form `compile_error!` gate. The `serde` feature now implies `multiformats`.
+
+### Changed
+
+- BREAKING. The `serde` feature now enables the `multiformats` feature. A build with `serde` always carries the multiformats wire form. The binary serde bytes of a CID are its multiformats bytes. Under the `dag_cbor` feature, the binary serde bytes carry the IPLD DAG-CBOR tag 42 envelope.
+
+### CI
+
+- The workflow drops the `VBARE` and `BOTH_FORMS` feature sets and every step that used them. The check, lint, and build steps return to `--all-features`, which one wire form makes valid again.
+
 ## [0.5.0] - 2026-12-21
 
 ### Added
@@ -92,6 +111,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Notes
 
 - The `multi-base`, `multi-codec`, `multi-hash`, `multi-trait`, and `multi-util` dependencies use the published crates.io versions.
+
+[0.6.0]: https://github.com/cryptidtech/multi-cid/releases/tag/v0.6.0
 
 [0.5.0]: https://github.com/cryptidtech/multi-cid/releases/tag/v0.5.0
 
