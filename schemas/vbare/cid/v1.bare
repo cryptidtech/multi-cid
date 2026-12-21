@@ -1,5 +1,0 @@
-type Cid struct {
-    codec: uint
-    target_codec: uint
-    hash: data
-}

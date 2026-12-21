@@ -3,8 +3,8 @@
 //!
 //! Human-readable formats carry the struct of the version, the codec name,
 //! and the multihash, for example `version: 1`, `"dag-cbor"`, and
-//! `"f12209cb..."` for the digest. The readable form does not depend on the
-//! wire form: one build with the `vbare` feature carries the same struct.
+//! `"f12209cb..."` for the digest. The readable form does not depend on
+//! the wire form.
 //! This target needs the `serde` and `multiformats` features.
 //!
 //! The readable pins of this target also cover the readable serde form

@@ -3,17 +3,17 @@
 //!
 //! Human-readable formats carry the struct of the version, the codec name,
 //! and the multihash, the readable form of every build. Binary formats
-//! carry the bytes of the build's wire form; with the `dag_cbor` feature
-//! the multiformats form reads the IPLD DAG-CBOR tag 42 envelope, as the
-//! crate did before the wire forms split.
+//! carry the multiformats bytes of the CID; with the `dag_cbor` feature
+//! they read the IPLD DAG-CBOR tag 42 envelope, as the crate did before
+//! the wire forms split.
 
-#[cfg(any(feature = "vbare", not(feature = "dag_cbor")))]
+#[cfg(not(feature = "dag_cbor"))]
 use super::wire;
 use crate::Cid;
 use core::fmt;
-#[cfg(all(feature = "multiformats", feature = "dag_cbor", not(feature = "vbare")))]
+#[cfg(feature = "dag_cbor")]
 use multi_trait::TryDecodeFrom;
-#[cfg(any(feature = "vbare", not(feature = "dag_cbor")))]
+#[cfg(not(feature = "dag_cbor"))]
 use serde::de::SeqAccess;
 use serde::{
     de::{Error, MapAccess, Visitor},
@@ -99,10 +99,10 @@ impl<'de> Visitor<'de> for CidVisitor {
 
 /// The visitor of the wire bytes of the binary form, in every format that
 /// carries byte strings
-#[cfg(any(feature = "vbare", not(feature = "dag_cbor")))]
+#[cfg(not(feature = "dag_cbor"))]
 struct ByteBufVisitor;
 
-#[cfg(any(feature = "vbare", not(feature = "dag_cbor")))]
+#[cfg(not(feature = "dag_cbor"))]
 impl<'de> Visitor<'de> for ByteBufVisitor {
     type Value = Cid;
 
@@ -152,18 +152,7 @@ impl<'de> Visitor<'de> for ByteBufVisitor {
     }
 }
 
-/// The binary form of one CID: the bytes of the one wire form of the
-/// build, with the IPLD DAG-CBOR tag 42 envelope under the `dag_cbor`
-/// feature of the multiformats form
-#[cfg(feature = "vbare")]
-fn deserialize_binary<'de, D>(deserializer: D) -> Result<Cid, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    deserializer.deserialize_bytes(ByteBufVisitor)
-}
-
-#[cfg(all(feature = "multiformats", not(feature = "vbare"), feature = "dag_cbor"))]
+#[cfg(feature = "dag_cbor")]
 fn deserialize_binary<'de, D>(deserializer: D) -> Result<Cid, D::Error>
 where
     D: Deserializer<'de>,
@@ -192,11 +181,7 @@ where
     Ok(cid)
 }
 
-#[cfg(all(
-    feature = "multiformats",
-    not(feature = "vbare"),
-    not(feature = "dag_cbor")
-))]
+#[cfg(not(feature = "dag_cbor"))]
 fn deserialize_binary<'de, D>(deserializer: D) -> Result<Cid, D::Error>
 where
     D: Deserializer<'de>,
@@ -205,8 +190,8 @@ where
 }
 
 /// Deserialize instance of [`crate::Cid`]: the struct of the version, the
-/// codec name, and the multihash from human-readable formats, the bytes of
-/// the build's wire form from binary formats
+/// codec name, and the multihash from human-readable formats, the
+/// multiformats bytes from binary formats
 impl<'de> Deserialize<'de> for Cid {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
