@@ -47,14 +47,14 @@ Add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-multi-cid = "0.6"
+multi-cid = "0.7"
 ```
 
 For DAG-CBOR tag 42 support:
 
 ```toml
 [dependencies]
-multi-cid = { version = "0.6", features = ["dag_cbor"] }
+multi-cid = { version = "0.7", features = ["dag_cbor"] }
 ```
 
 MSRV: Rust 1.99 (Edition 2021).
@@ -64,7 +64,6 @@ MSRV: Rust 1.99 (Edition 2021).
 0.6 carries only the multiformats serialization. The `serde` feature now enables `multiformats`, so every serde build carries one wire form.
 
 - The default build needs no code change. The binary serde bytes stay the multiformats bytes, and a `dag_cbor` build keeps the IPLD DAG-CBOR tag 42 envelope.
-- `Cid::seal`, `Cid::open`, `CidVersioned`, and `WireError` are gone. Remove the sealed wire form and its feature from your dependency entry, in favor of the default build `multi-cid = "0.6"`. Re-serialize your `Cid` values with the multiformats form. See [CHANGELOG.md](CHANGELOG.md) for the removed items.
 - A binary serde decode rejects an input that carries bytes behind the multihash, because one serialized value is one CID. A `dag_cbor` build keeps the tag 42 envelope decode rules of 0.4 inside the envelope.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full list.
@@ -104,6 +103,9 @@ With the `serde` feature on by default, `Cid` implements `Serialize` and `Deseri
 | `serde` | yes | Enables serde serialization for `Cid`, and enables `multiformats`. Human-readable formats give a struct (`version`, `encoding`, `hash`). Binary formats give the multiformats bytes. |
 | `multiformats` | yes | The multiformats wire form in `serde::multiformats`: the varint of the version codec, the varint of the target codec, and the multiformats bytes of the multihash. It carries the byte conversions of `Cid` (`From<Cid>` for `Vec<u8>`, `TryFrom<&[u8]>`, and `TryDecodeFrom`), and with `serde` the binary serde bytes are these. |
 | `dag_cbor` | yes | Enables CBOR tag 42 support for DAG-CBOR links via `multi-cbor`. Under the `multiformats` wire form, `Cid` serializes as a CBOR tag 42 byte string with the leading `Identity` codec per the [DAG-CBOR spec](https://github.com/ipld/specs/blob/master/block-layer/codecs/dag-cbor.md#links). |
+| `pqc` | no | The post-quantum build profile, via `multi-hash/pqc`. Under `pqc`, the digests a CID carries build only with the 384-bit and 512-bit digest codecs of `multi_hash::Builder::new` (a Blake3 or Shake256 digest carries 48 or 64 octets). The decode of a CID whose multihash carries another codec stays permissive, so old data keeps parsing. |
+
+This crate stores the multihash that the caller computes and defines no digest building of its own, so under `pqc` the rejection happens in `multi_hash`, where the multihash is built.
 
 ## The Split from `bs-multicid`
 

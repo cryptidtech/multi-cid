@@ -107,6 +107,30 @@ jobs:
         # Keep the list in sync with the [features] table.
         run: cargo +${{ matrix.rust }} test --verbose $MULTIFORMATS --target ${{ matrix.target }}
 
+  # The pqc build profile over the multiformats set: with pqc added, the
+  # digests a CID carries build only through the multi-hash `pqc` rule, the
+  # 384-bit and 512-bit digest codecs, and the decode stays permissive. The
+  # profile needs no new crate, so the lint and the tests of the default
+  # build with pqc added are the whole check.
+  pqc:
+    needs: [build_linux, build_macos]
+    name: PQC Profile
+    runs-on: [self-hosted, linux, x64]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Code Lint (pqc)
+        run: cargo clippy --all-targets $MULTIFORMATS --features pqc -- -D warnings
+
+      - name: Run tests (pqc)
+        run: cargo test --verbose $MULTIFORMATS --features pqc
+
   audit:
     needs: [build_linux, build_macos]
     name: Security Audit
