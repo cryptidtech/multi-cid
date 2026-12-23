@@ -235,6 +235,7 @@ mod tests {
         assert_eq!(Codec::Identity, v1.hash.codec());
     }
 
+    #[cfg(not(feature = "pqc"))]
     #[test]
     fn test_v0() {
         let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
@@ -291,7 +292,7 @@ mod tests {
         assert_eq!(v0_1.hash, v0_5.hash);
     }
 
-    #[cfg(feature = "multiformats")]
+    #[cfg(all(feature = "multiformats", not(feature = "pqc")))]
     #[test]
     fn test_v0_binary_roundtrip() {
         let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
@@ -304,7 +305,7 @@ mod tests {
         assert_eq!(v0, Cid::try_from(v.as_ref()).unwrap());
     }
 
-    #[cfg(feature = "multiformats")]
+    #[cfg(all(feature = "multiformats", not(feature = "pqc")))]
     #[test]
     fn test_v0_encoded_roundtrip() {
         let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
@@ -347,7 +348,7 @@ mod tests {
         assert_eq!(v1, Cid::try_from(v.as_ref()).unwrap());
     }
 
-    #[cfg(feature = "multiformats")]
+    #[cfg(all(feature = "multiformats", not(feature = "pqc")))]
     #[test]
     fn test_v1_encoded_roundtrip() {
         let mut hasher = mh::Builder::new(Codec::Sha3256).unwrap();

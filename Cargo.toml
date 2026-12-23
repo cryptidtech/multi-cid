@@ -1,6 +1,6 @@
 [package]
 name = "multi-cid"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
 rust-version = "1.99"
 authors = ["Dave Grantham <dwg@linuxprogrammer.org>"]
@@ -36,6 +36,12 @@ serde = ["dep:serde", "multiformats", "multi-codec/serde", "multi-hash/serde", "
 # DAG-CBOR tag 42 links via `multi-cbor`. The tag 42 envelope is an
 # encoding of the multiformats bytes, not a second wire form.
 dag_cbor = ["dep:multi-cbor", "multi-cbor/tags"]
+# The post-quantum build profile: it forwards to `multi-hash/pqc`, so with
+# the profile on, the digests a CID carries build only with the 384-bit and
+# 512-bit digest codecs of `multi_hash::Builder::new` under the rule of
+# multi-hash 5.1. The decode of a CID stays permissive and does not
+# follow the profile.
+pqc = ["multi-hash/pqc"]
 # Feature names required by the shared family CI workflow test step. No code
 # in this crate gates on these yet.
 deprecated = []
@@ -46,7 +52,7 @@ wasm = []
 multi-base = { version = "1.1", default-features = false }
 multi-cbor = { version = "0.2", default-features = false, optional = true }
 multi-codec = { version = "4.1", default-features = false }
-multi-hash = { version = "5", default-features = false }
+multi-hash = { version = "5.1", default-features = false }
 multi-trait = { version = "1.1", default-features = false }
 multi-util = { version = "3.0", default-features = false }
 thiserror = { version = "2.0", default-features = false }
@@ -61,7 +67,7 @@ hex = "0.4"
 # The tests stream digests with the sha2 and sha3 families of `multi-hash`;
 # the production build of `multi-cid` carries no hash families, because it
 # stores multihashes that other crates compute.
-multi-hash = { version = "5", default-features = false, features = ["sha2", "sha3"] }
+multi-hash = { version = "5.1", default-features = false, features = ["sha2", "sha3"] }
 multi-cbor = { version = "0.2", default-features = false, features = ["tags"] }
 proptest = "1.11"
 serde_json = "1.0"
@@ -82,6 +88,11 @@ required-features = ["serde", "multiformats"]
 name = "serde_multiformats_readable"
 path = "tests/serde_multiformats_readable.rs"
 required-features = ["serde", "multiformats"]
+
+[[test]]
+name = "pqc_tests"
+path = "tests/pqc_tests.rs"
+required-features = ["pqc", "serde", "multiformats", "dag_cbor"]
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }

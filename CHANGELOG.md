@@ -7,6 +7,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-22
+
+### Added
+
+- The `pqc` feature, which forwards to `multi-hash/pqc`. Under the profile, the digests a CID carries build only with the 384-bit and 512-bit digest codecs of `multi_hash::Builder::new`, and a Blake3 or Shake256 digest carries 48 or 64 octets. A CID stores the multihash that the caller computes, so the crate adds no digest gate of its own: the rejection happens where the multihash is built, and the decode of a CID whose multihash carries a sub-384-bit codec stays permissive. Without the feature, nothing changes.
+- The `pqc` profile job of the CI workflow, which runs the lint and the tests of the default build with the `pqc` feature added.
+
 ## [0.6.0] - 2026-12-21
 
 ### Removed
@@ -111,6 +118,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Notes
 
 - The `multi-base`, `multi-codec`, `multi-hash`, `multi-trait`, and `multi-util` dependencies use the published crates.io versions.
+
+[0.7.0]: https://github.com/cryptidtech/multi-cid/releases/tag/v0.7.0
 
 [0.6.0]: https://github.com/cryptidtech/multi-cid/releases/tag/v0.6.0
 

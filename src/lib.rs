@@ -24,6 +24,7 @@
 //! ### Creating a CID
 //!
 //! ```rust
+//! # #[cfg(not(feature = "pqc"))] {
 //! use multi_cid::cid;
 //! use multi_codec::Codec;
 //! use multi_hash::Builder as MhBuilder;
@@ -39,12 +40,13 @@
 //!     .with_hash(&hash)
 //!     .try_build()
 //!     .unwrap();
+//! # }
 //! ```
 //!
 //! ### Encoding and Decoding
 //!
 //! ```rust
-//! # #[cfg(feature = "multiformats")] {
+//! # #[cfg(all(feature = "multiformats", not(feature = "pqc")))] {
 //! use multi_cid::cid;
 //! use multi_codec::Codec;
 //! use multi_hash::Builder as MhBuilder;
@@ -118,6 +120,7 @@ pub mod serde;
 /// Commonly used items
 ///
 /// ```
+/// # #[cfg(not(feature = "pqc"))] {
 /// use multi_cid::prelude::*;
 /// use multi_hash::Builder as MhBuilder;
 ///
@@ -129,6 +132,7 @@ pub mod serde;
 ///     .with_hash(&hash)
 ///     .try_build()
 ///     .unwrap();
+/// # }
 /// ```
 pub mod prelude {
     pub use super::*;

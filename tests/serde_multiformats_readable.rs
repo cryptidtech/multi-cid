@@ -9,7 +9,10 @@
 //!
 //! The readable pins of this target also cover the readable serde form
 //! before the split of the wire forms: the pins are verbatim from the
-//! single-form implementation of multi-cid 0.4.
+//! single-form implementation of multi-cid 0.4. The sha2-256 tests are
+//! behind `#[cfg(not(feature = "pqc"))]`: under the `pqc` profile, the
+//! multihash builders of the sub-384-bit codecs reject, and the sha3-512
+//! and the null CID tests keep running.
 
 use multi_hash::mh;
 use multi_trait::Null;
@@ -19,6 +22,7 @@ use serde_test::{assert_tokens, Configure, Token};
 // multi-cid 0.4
 
 #[test]
+#[cfg(not(feature = "pqc"))]
 fn test_cidv0_serde_encoded_string() {
     let mut hasher = mh::Builder::new(multi_codec::Codec::Sha2256).unwrap();
     hasher.update(b"for great justice, move every zig!");
@@ -36,6 +40,7 @@ fn test_cidv0_serde_encoded_string() {
 }
 
 #[test]
+#[cfg(not(feature = "pqc"))]
 fn test_cidv0_serde_readable() {
     let mut hasher = mh::Builder::new(multi_codec::Codec::Sha2256).unwrap();
     hasher.update(b"for great justice, move every zig!");
@@ -73,6 +78,7 @@ fn test_cidv0_serde_readable() {
 }
 
 #[test]
+#[cfg(not(feature = "pqc"))]
 fn test_cidv0_serde_json() {
     let mut hasher = mh::Builder::new(multi_codec::Codec::Sha2256).unwrap();
     hasher.update(b"for great justice, move every zig!");
@@ -178,6 +184,7 @@ fn test_encoded_null_cid_serde_readable() {
 // the readable form does not depend on the wire form
 
 #[test]
+#[cfg(not(feature = "pqc"))]
 fn test_cidv1_json_round_trip() {
     let mut hasher = mh::Builder::new(multi_codec::Codec::Sha2256).unwrap();
     hasher.update(b"multihash");

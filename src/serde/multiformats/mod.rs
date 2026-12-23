@@ -12,6 +12,7 @@
 //! over them.
 //!
 //! ```
+//! # #[cfg(not(feature = "pqc"))] {
 //! use multi_codec::Codec;
 //! use multi_cid::{cid, Cid};
 //! use multi_hash::Builder;
@@ -34,6 +35,7 @@
 //! let (decoded, remaining) = Cid::try_decode_from(&bytes).unwrap();
 //! assert_eq!(decoded, cid);
 //! assert_eq!(remaining, b"");
+//! # }
 //! # Ok::<(), multi_cid::Error>(())
 //! ```
 
