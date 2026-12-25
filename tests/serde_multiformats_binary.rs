@@ -154,6 +154,33 @@ fn test_cbor_rejects_a_multihash_longer_than_the_input() {
     assert!(multi_cbor::from_slice::<Cid>(&tagged_bytes(&bytes)).is_err());
 }
 
+// CID-03: the tag 42 envelope carries exactly one CID, so the bytes
+// behind the CID reject
+
+#[test]
+#[cfg(all(feature = "dag_cbor", not(feature = "pqc")))]
+fn test_cbor_rejects_bytes_behind_the_cid() {
+    // The tag 42 envelope of the sample CID with one hidden octet after
+    // the CID bytes inside the same byte string: the envelope decode of
+    // the identity-prefixed bytes carries the whole byte string, so a
+    // non-empty tail rejects
+    let mut bytes = sample_cid_bytes();
+    bytes.push(0xff);
+    let envelope = tagged_bytes(&{
+        let mut inner = vec![0x00];
+        inner.extend_from_slice(&bytes);
+        inner
+    });
+    assert!(multi_cbor::from_slice::<Cid>(&envelope).is_err());
+
+    // the identity prefix is part of the CID: bytes after the identity
+    // codec that do not decode as one CID reject too
+    let mut inner = vec![0x00, 0x00, 0x12, 0x20];
+    inner.extend_from_slice(&[0x5a; 31]);
+    let envelope = tagged_bytes(&inner);
+    assert!(multi_cbor::from_slice::<Cid>(&envelope).is_err());
+}
+
 #[test]
 #[cfg(all(feature = "dag_cbor", not(feature = "pqc")))]
 fn test_cbor_decodes_the_v0_fallback() {

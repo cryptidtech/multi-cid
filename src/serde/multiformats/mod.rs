@@ -170,3 +170,112 @@ impl<'a> TryDecodeFrom<'a> for Cid {
         ))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use multi_hash::mh;
+    use multi_trait::{Null, TryDecodeFrom};
+
+    /// build a multihash of `data` with `codec`, streaming the data
+    #[cfg(not(feature = "pqc"))]
+    fn multihash(codec: Codec, data: &[u8]) -> Multihash {
+        let mut hasher = mh::Builder::new(codec).unwrap();
+        hasher.update(data);
+        hasher.try_build().unwrap()
+    }
+
+    /// build a sha3-512 multihash of `data` with the streaming builder,
+    /// which every build accepts (the `pqc` profile allows 512 octets)
+    fn sha3_512(data: &[u8]) -> Multihash {
+        let mut hasher = mh::Builder::new(Codec::Sha3512).unwrap();
+        hasher.update(data);
+        hasher.try_build().unwrap()
+    }
+
+    /// the CID v0 of the sha2-256 multihash of `data`, built directly as
+    /// the wire bytes of the bare multihash
+    #[cfg(not(feature = "pqc"))]
+    fn v0_wire(data: &[u8]) -> Vec<u8> {
+        Vec::from(multihash(Codec::Sha2256, data))
+    }
+
+    /// the multiformats wire bytes of a CID v1 of a sha2-256 multihash
+    /// with the target codec of `target`
+    fn v1_wire(target: Codec, hash: &Multihash) -> Vec<u8> {
+        let mut bytes = Vec::<u8>::from(Codec::Cidv1);
+        bytes.extend_from_slice(&Vec::<u8>::from(target));
+        bytes.extend_from_slice(&Vec::from(hash));
+        bytes
+    }
+
+    // CID-01: the v0 fallback carries only the identity multihash form of
+    // the sha2-256 digest of exactly 32 octets
+
+    #[test]
+    #[cfg(not(feature = "pqc"))]
+    fn test_v0_fallback_rejects_a_non_sha2_256_multihash() {
+        // a bare sha3-512 multihash is not the v0 form
+        let bytes = Vec::from(multihash(Codec::Sha3512, b"for great justice"));
+        assert!(Cid::try_from(bytes.as_ref()).is_err(), "sha3-512 v0");
+
+        // a bare sha3-256 multihash carries 32 octets, but the v0 form
+        // pins the codec too
+        let bytes = Vec::from(multihash(Codec::Sha3256, b"for great justice"));
+        assert!(Cid::try_from(bytes.as_ref()).is_err(), "sha3-256 v0");
+
+        // the identity multihash is not a v0 digest: this input is a bare
+        // `Multihash::null()`, which decodes the v0 fallback nowhere
+        let bytes = Vec::from(Multihash::null());
+        assert!(Cid::try_from(bytes.as_ref()).is_err(), "identity v0");
+
+        // the control: a bare sha2-256 multihash of 32 octets is the v0
+        // form and decodes with the dag-pb target codec
+        let bytes = v0_wire(b"for great justice, move every zig!");
+        let decoded = Cid::try_from(bytes.as_ref()).unwrap();
+        assert_eq!(decoded.codec(), Codec::Identity);
+        assert_eq!(decoded.target_codec, Codec::DagPb);
+        assert_eq!(decoded.hash.codec(), Codec::Sha2256);
+    }
+
+    // CID-05: the non-standard Cidv2 and Cidv3 sigils reject
+
+    #[test]
+    fn test_non_standard_version_sigils_reject() {
+        for sigil in [0x02_u8, 0x03] {
+            let mut bytes = vec![sigil];
+            bytes.extend_from_slice(&v1_wire(Codec::DagCbor, &sha3_512(b"mh"))[1..]);
+            assert!(
+                Cid::try_from(bytes.as_ref()).is_err(),
+                "the non-standard sigil {sigil:#04x} rejected nowhere"
+            );
+        }
+
+        // the control: the CID v1 sigil decodes
+        let bytes = v1_wire(Codec::DagCbor, &sha3_512(b"mh"));
+        let decoded = Cid::try_from(bytes.as_ref()).unwrap();
+        assert_eq!(decoded.codec(), Codec::Cidv1);
+    }
+
+    // CID-04: one wire input carries exactly one CID, so the bytes behind
+    // the multihash reject
+
+    #[test]
+    #[cfg(not(feature = "pqc"))]
+    fn test_try_from_rejects_bytes_behind_the_multihash() {
+        let mut bytes = v0_wire(b"for great justice, move every zig!");
+        bytes.push(0xff);
+        assert!(Cid::try_from(bytes.as_ref()).is_err(), "v0 trailing");
+
+        let mut bytes = v1_wire(Codec::DagCbor, &multihash(Codec::Sha2256, b"mh"));
+        bytes.push(0xff);
+        assert!(Cid::try_from(bytes.as_ref()).is_err(), "v1 trailing");
+
+        // the try_decode_from form keeps returning the remainder for the
+        // stream callers
+        let bytes = v0_wire(b"for great justice, move every zig!");
+        let (decoded, remaining) = Cid::try_decode_from(bytes.as_ref()).unwrap();
+        assert_eq!(remaining, b"");
+        assert_eq!(decoded.target_codec, Codec::DagPb);
+    }
+}

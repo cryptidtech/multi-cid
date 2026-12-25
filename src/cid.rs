@@ -372,4 +372,127 @@ mod tests {
         assert_ne!(cid1, cid2);
         assert!(!cid2.is_null());
     }
+
+    #[cfg(not(feature = "pqc"))]
+    fn sha2_256(data: &[u8]) -> Multihash {
+        let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
+        hasher.update(data);
+        hasher.try_build().unwrap()
+    }
+
+    /// build a sha3-512 multihash of `data`, which every build accepts
+    /// (the `pqc` profile allows 512 octets)
+    fn sha3_512(data: &[u8]) -> Multihash {
+        let mut hasher = mh::Builder::new(Codec::Sha3512).unwrap();
+        hasher.update(data);
+        hasher.try_build().unwrap()
+    }
+
+    // CID-02: try_build accepts only the v0 pair and CID v1
+
+    #[test]
+    fn test_try_build_rejects_non_cid_version_codecs() {
+        // a version sigil that is not a CID version: the audit attack of
+        // CID-02 builds the broken pair `0x55 (raw) - dag-cbor - multihash`
+        for codec in [Codec::Raw, Codec::Sha2256] {
+            let built = Builder::new(codec)
+                .with_target_codec(Codec::DagCbor)
+                .with_hash(&sha3_512(b"mh"))
+                .try_build();
+            assert!(built.is_err(), "the version sigil {codec:#?} built");
+        }
+    }
+
+    #[test]
+    fn test_try_build_rejects_non_standard_versions() {
+        // CID-05: Phase 0 recorded no producer of Cidv2 or Cidv3 in the
+        // family, so the build rejects the non-standard versions too
+        for codec in [Codec::Cidv2, Codec::Cidv3] {
+            let built = Builder::new(codec)
+                .with_target_codec(Codec::DagCbor)
+                .with_hash(&sha3_512(b"mh"))
+                .try_build();
+            assert!(built.is_err(), "the version {codec:#?} built");
+        }
+    }
+
+    #[test]
+    #[cfg(not(feature = "pqc"))]
+    fn test_v0_build_requires_dag_pb_and_the_v0_hash() {
+        // the v0 target code pin: dag-pb
+        let built = Builder::default()
+            .with_target_codec(Codec::Raw)
+            .with_hash(&sha2_256(b"for great justice"))
+            .try_build();
+        assert!(built.is_err(), "the v0 pair with the raw target built");
+
+        // the v0 hash rule: sha2-256 with exactly 32 octets
+        let built = Builder::default()
+            .with_hash(&sha3_512(b"for great justice"))
+            .try_build();
+        assert!(built.is_err(), "the v0 pair with a sha3-512 digest built");
+
+        let built = Builder::default()
+            .with_hash(&Multihash::null())
+            .try_build();
+        assert!(built.is_err(), "the v0 pair with an identity digest built");
+
+        // the controls: the default builder builds the v0 pair, and an
+        // explicit identity version builds the same pair
+        let v0 = Builder::default()
+            .with_hash(&sha2_256(b"for great justice, move every zig!"))
+            .try_build()
+            .unwrap();
+        assert_eq!(v0.codec(), Codec::Identity);
+        assert_eq!(v0.target_codec, Codec::DagPb);
+
+        let v0 = Builder::new(Codec::Identity)
+            .with_hash(&sha2_256(b"for great justice, move every zig!"))
+            .try_build()
+            .unwrap();
+        assert_eq!(v0.target_codec, Codec::DagPb);
+    }
+
+    // CID-04: the strict multibase route of the string parse
+
+    #[test]
+    #[cfg(feature = "multiformats")]
+    fn test_string_parse_rejects_strict_violations() {
+        const V0_STRING: &str = "Qmdb16CztyugMSs5anEPrJ6bLeo39bTGcM13zNPqjqUidT";
+
+        // a naked string carries only the v0 Base58Btc form, so the
+        // appended characters have no reading
+        let s = format!("{V0_STRING}aa");
+        assert!(EncodedCid::try_from(s.as_str()).is_err(), "naked + aa");
+
+        // a zero-padded naked string is one byte value behind a zero byte
+        let s = format!("1{V0_STRING}");
+        assert!(EncodedCid::try_from(s.as_str()).is_err(), "naked 1-pad");
+
+        // the prefixed zero-padded form decodes behind a leading zero
+        // byte; the bytes after the multihash reject
+        let s = format!("z1{V0_STRING}");
+        assert!(EncodedCid::try_from(s.as_str()).is_err(), "z + 1-pad");
+
+        // a hex multibase string that carries bytes behind the CID rejects
+        let v1 = Builder::new(Codec::Cidv1)
+            .with_target_codec(Codec::DagCbor)
+            .with_hash(&sha3_512(b"mh"))
+            .try_build()
+            .unwrap();
+        let bytes: Vec<u8> = v1.clone().into();
+        let s = format!(
+            "f{}ff",
+            bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        );
+        assert!(EncodedCid::try_from(s.as_str()).is_err(), "hex + ff");
+
+        // the controls: the clean naked v0 string and the clean hex form
+        // parse
+        let v0 = EncodedCid::try_from(V0_STRING).unwrap();
+        assert_eq!(v0.target_codec, Codec::DagPb);
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let parsed = EncodedCid::try_from(format!("f{hex}").as_str()).unwrap();
+        assert_eq!(*parsed, v1);
+    }
 }

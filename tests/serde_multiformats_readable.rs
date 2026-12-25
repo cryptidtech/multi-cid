@@ -16,7 +16,9 @@
 
 use multi_hash::mh;
 use multi_trait::Null;
-use serde_test::{assert_tokens, Configure, Token};
+use serde_test::{
+    assert_de_tokens, assert_de_tokens_error, assert_tokens, Configure, Token,
+};
 
 // the readable pins, verbatim from the single-form implementation of
 // multi-cid 0.4
@@ -197,4 +199,94 @@ fn test_cidv1_json_round_trip() {
     let s = serde_json::to_string(&cid).unwrap();
     let decoded: multi_cid::Cid = serde_json::from_str(&s).unwrap();
     assert_eq!(decoded, cid);
+}
+
+// CID-02 and CID-05: the readable visitor accepts only the v0 pair and
+// CID v1. The non-0 versions 2 and 3 carry no producer (CID-05), and
+// `x55` is the raw codec, which is no CID version at all (CID-02).
+
+/// the readable hex of the sha2-256 digest of
+/// `for great justice, move every zig!`
+const SHA2_256_READABLE: &str =
+    "f20e28c7aeb3a876b25ed822472e47a696fe25214c1672f0972195f9b64eea41e7e";
+
+/// the readable tokens of the struct with `version` as the version codec
+fn readable_tokens(version: u64) -> [Token; 13] {
+    [
+        Token::Struct {
+            name: "cid",
+            len: 3,
+        },
+        Token::BorrowedStr("version"),
+        Token::U64(version),
+        Token::BorrowedStr("encoding"),
+        Token::BorrowedStr("dag-pb"),
+        Token::BorrowedStr("hash"),
+        Token::Struct {
+            name: "multihash",
+            len: 2,
+        },
+        Token::BorrowedStr("codec"),
+        Token::BorrowedStr("sha2-256"),
+        Token::BorrowedStr("hash"),
+        Token::BorrowedStr(SHA2_256_READABLE),
+        Token::StructEnd,
+        Token::StructEnd,
+    ]
+}
+
+#[test]
+#[cfg(not(feature = "pqc"))]
+fn test_readable_rejects_a_non_cid_version() {
+    for version in [2_u64, 3, 85] {
+        assert_de_tokens_error::<serde_test::Readable<multi_cid::Cid>>(
+            &readable_tokens(version),
+            "Unknown Cid version",
+        );
+    }
+}
+
+#[test]
+#[cfg(not(feature = "pqc"))]
+fn test_readable_accepts_the_v0_pair() {
+    // the control: the same struct with the v0 version decodes as the v0
+    // pair of dag-pb and the sha2-256 digest of 32 octets
+    let mut hasher = mh::Builder::new(multi_codec::Codec::Sha2256).unwrap();
+    hasher.update(b"for great justice, move every zig!");
+    let v0 = multi_cid::cid::Builder::default()
+        .with_hash(&hasher.try_build().unwrap())
+        .try_build()
+        .unwrap();
+    assert_de_tokens(&v0.readable(), &readable_tokens(0));
+}
+
+#[test]
+#[cfg(not(feature = "pqc"))]
+fn test_readable_rejects_a_broken_v0_pair() {
+    // CID-02: a v0 CID carries the dag-pb target and the v0 hash rule, so
+    // the readable struct with a raw encoding rejects
+    assert_de_tokens_error::<serde_test::Readable<multi_cid::Cid>>(
+        &[
+            Token::Struct {
+                name: "cid",
+                len: 3,
+            },
+            Token::BorrowedStr("version"),
+            Token::U64(0),
+            Token::BorrowedStr("encoding"),
+            Token::BorrowedStr("raw"),
+            Token::BorrowedStr("hash"),
+            Token::Struct {
+                name: "multihash",
+                len: 2,
+            },
+            Token::BorrowedStr("codec"),
+            Token::BorrowedStr("sha2-256"),
+            Token::BorrowedStr("hash"),
+            Token::BorrowedStr(SHA2_256_READABLE),
+            Token::StructEnd,
+            Token::StructEnd,
+        ],
+        "Unknown Cid version",
+    );
 }
