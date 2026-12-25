@@ -179,7 +179,7 @@ fn test_null_cid_serde_readable() {
 
 #[test]
 fn test_encoded_null_cid_serde_readable() {
-    let c: multi_cid::cid::EncodedCid = multi_cid::cid::Cid::null().into();
+    let c = multi_cid::cid::EncodedCid::from_preferred(multi_cid::cid::Cid::null()).unwrap();
     assert_tokens(&c.readable(), &[Token::BorrowedStr("z2UzHM")]);
 }
 

@@ -219,10 +219,10 @@ impl Builder {
         if self.codec.is_some() {
             return Err(CidError::ModernCid.into());
         }
-        Ok(LegacyEncodedCid::new(
-            Cid::preferred_encoding(),
-            self.try_build()?,
-        ))
+        Ok(
+            LegacyEncodedCid::new(Cid::preferred_encoding(), self.try_build()?)
+                .map_err(CidError::Multiutil)?,
+        )
     }
 
     /// build a base encoded cid
@@ -233,7 +233,8 @@ impl Builder {
         Ok(EncodedCid::new(
             self.base_encoding.unwrap_or_else(Cid::preferred_encoding),
             self.try_build()?,
-        ))
+        )
+        .map_err(CidError::Multiutil)?)
     }
 
     /// build the cid

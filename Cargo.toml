@@ -39,7 +39,7 @@ dag_cbor = ["dep:multi-cbor", "multi-cbor/tags"]
 # The post-quantum build profile: it forwards to `multi-hash/pqc`, so with
 # the profile on, the digests a CID carries build only with the 384-bit and
 # 512-bit digest codecs of `multi_hash::Builder::new` under the rule of
-# multi-hash 5.1. The decode of a CID stays permissive and does not
+# multi-hash 6.0. The decode of a CID stays permissive and does not
 # follow the profile.
 pqc = ["multi-hash/pqc"]
 # Feature names required by the shared family CI workflow test step. No code
@@ -49,12 +49,12 @@ legacy_chacha20_fallback = []
 wasm = []
 
 [dependencies]
-multi-base = { version = "1.1", default-features = false }
-multi-cbor = { version = "0.2", default-features = false, optional = true }
-multi-codec = { version = "4.1", default-features = false }
-multi-hash = { version = "5.1", default-features = false }
-multi-trait = { version = "1.1", default-features = false }
-multi-util = { version = "3.0", default-features = false }
+multi-base = { version = "2.0", default-features = false }
+multi-cbor = { version = "0.3", default-features = false, optional = true }
+multi-codec = { version = "5", default-features = false }
+multi-hash = { version = "6", default-features = false }
+multi-trait = { version = "2.0", default-features = false }
+multi-util = { version = "4", default-features = false }
 thiserror = { version = "2.0", default-features = false }
 serde = { version = "1.0", default-features = false, features = [
   "alloc",
@@ -67,8 +67,8 @@ hex = "0.4"
 # The tests stream digests with the sha2 and sha3 families of `multi-hash`;
 # the production build of `multi-cid` carries no hash families, because it
 # stores multihashes that other crates compute.
-multi-hash = { version = "5.1", default-features = false, features = ["sha2", "sha3"] }
-multi-cbor = { version = "0.2", default-features = false, features = ["tags"] }
+multi-hash = { version = "6", default-features = false, features = ["sha2", "sha3"] }
+multi-cbor = { version = "0.3", default-features = false, features = ["tags"] }
 proptest = "1.11"
 serde_json = "1.0"
 serde_test = "1.0"

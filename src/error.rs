@@ -27,6 +27,9 @@ pub enum CidError {
     /// and the non-standard `Cidv2` and `Cidv3` sigils carry no producer.
     #[error("Unknown Cid version")]
     UnknownCidVersion,
+    /// A base encoding error of the wrapped CID value
+    #[error(transparent)]
+    Multiutil(#[from] multi_util::error::BaseEncodedError),
     /// Missing target codec
     #[error("Missing target data encoding codec")]
     MissingTargetCodec,
