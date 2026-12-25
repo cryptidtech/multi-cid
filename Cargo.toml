@@ -1,6 +1,6 @@
 [package]
 name = "multi-cid"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 rust-version = "1.99"
 authors = ["Dave Grantham <dwg@linuxprogrammer.org>"]
@@ -93,6 +93,9 @@ required-features = ["serde", "multiformats"]
 name = "pqc_tests"
 path = "tests/pqc_tests.rs"
 required-features = ["pqc", "serde", "multiformats", "dag_cbor"]
+
+[lints.rust]
+unsafe_code = "forbid"
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
