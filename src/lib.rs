@@ -35,7 +35,7 @@
 //! let hash = hasher.try_build().unwrap();
 //!
 //! // Create a CID v1
-//! let cid = cid::Builder::new(Codec::Sha2256)
+//! let cid = cid::Builder::new(Codec::Cidv1)
 //!     .with_target_codec(Codec::DagCbor)
 //!     .with_hash(&hash)
 //!     .try_build()
@@ -55,7 +55,7 @@
 //! hasher.update(b"data");
 //! let hash = hasher.try_build().unwrap();
 //!
-//! let cid = cid::Builder::new(Codec::Sha2256)
+//! let cid = cid::Builder::new(Codec::Cidv1)
 //!     .with_target_codec(Codec::DagCbor)
 //!     .with_hash(&hash)
 //!     .try_build()
@@ -127,7 +127,7 @@ pub mod serde;
 /// let mut hasher = MhBuilder::new(Codec::Sha2256).unwrap();
 /// hasher.update(b"test");
 /// let hash = hasher.try_build().unwrap();
-/// let cid = cid::Builder::new(Codec::Sha2256)
+/// let cid = cid::Builder::new(Codec::Cidv1)
 ///     .with_target_codec(Codec::DagCbor)
 ///     .with_hash(&hash)
 ///     .try_build()

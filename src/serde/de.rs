@@ -9,6 +9,7 @@
 
 #[cfg(not(feature = "dag_cbor"))]
 use super::wire;
+use crate::cid::validate_version;
 use crate::Cid;
 use core::fmt;
 #[cfg(feature = "dag_cbor")]
@@ -62,7 +63,7 @@ impl<'de> Visitor<'de> for CidVisitor {
                     let v: u64 = map.next_value()?;
                     codec = Some(
                         multi_codec::Codec::try_from(v)
-                            .map_err(|_| Error::custom("invalid cid version"))?,
+                            .map_err(|_| Error::custom("Unknown Cid version"))?,
                     );
                 }
                 Field::Encoding => {
@@ -89,6 +90,12 @@ impl<'de> Visitor<'de> for CidVisitor {
         let codec = codec.ok_or_else(|| Error::missing_field("version"))?;
         let target_codec = target_codec.ok_or_else(|| Error::missing_field("encoding"))?;
         let hash = hash.ok_or_else(|| Error::missing_field("hash"))?;
+
+        // the version rules of the CID pair: only the v0 pair and CID v1
+        // build (CID-02), and every codec that is not CID v0 or CID v1
+        // rejects (CID-05)
+        validate_version(codec, target_codec, &hash).map_err(|e| Error::custom(e.to_string()))?;
+
         Ok(Cid {
             codec,
             target_codec,
@@ -168,15 +175,19 @@ where
             "improperly encoded DAG-CBOR CID; missing leading Identity codec",
         ));
     }
-    let (cid, _) = Cid::try_decode_from(ptr).map_err(|e| Error::custom(e.to_string()))?;
+    let (cid, ptr) = Cid::try_decode_from(ptr).map_err(|e| Error::custom(e.to_string()))?;
 
-    if cid.codec != multi_codec::Codec::Identity
-        && cid.codec != multi_codec::Codec::Cidv1
-        && cid.codec != multi_codec::Codec::Cidv2
-        && cid.codec != multi_codec::Codec::Cidv3
-    {
-        return Err(Error::custom("deserialized sigil is not a Cid sigil"));
+    // the envelope carries exactly one CID, so the bytes behind the
+    // multihash reject (CID-03) instead of the trailing data dropping
+    if !ptr.is_empty() {
+        return Err(Error::custom("bytes behind the DAG-CBOR CID"));
     }
+
+    // the version rules of the CID pair apply over the envelope too: the
+    // v0 hash rule, and the rejection of the non-standard versions that
+    // carry no producer (CID-01, CID-05)
+    validate_version(cid.codec, cid.target_codec, &cid.hash)
+        .map_err(|e| Error::custom(e.to_string()))?;
 
     Ok(cid)
 }

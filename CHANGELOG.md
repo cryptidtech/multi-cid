@@ -7,6 +7,26 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
+### Security
+
+The hardening release of the security audit findings CID-01 through CID-06 (plan 0005, the findings of `docs/audit.md`). The version rules of the CID pair live in the shared `cid::validate_version`, which the `Builder::try_build`, the multiformats wire decode, the readable serde visitor, and the DAG-CBOR envelope decode call.
+
+- CID-01. The CID v0 fallback of the multiformats decode pins the `sha2-256` multihash of exactly 32 octets. A bare multihash of another digest codec, or of another length, rejects with `CidError::UnknownCidVersion` instead of decoding as the v0 form.
+- CID-02. `Builder::try_build` and the readable serde visitor validate the version pair of the build: `try_build` accepts only CID v0 and CID v1, and every other multicodec as the version sigil is no CID version at all, so the broken `raw - dag-cbor - multihash` pair rejects.
+- CID-03. The DAG-CBOR tag 42 envelope consumes exactly the CID bytes inside the tagged byte string. The bytes behind the multihash reject instead of dropping.
+- CID-04. The decode of an encoded CID is strict, and the `TryFrom<&[u8]>` conversion carries exactly one CID. Both string routes, the `EncodedCid` decode and the `LegacyEncodedCid` decode, pin the naked string to the v0 base58btc form, the 46 `Qm…` characters, and nothing else: the naked base58btc body of a modern CID (like the 48-character body of a CID v1), a naked string outside that shape (a 45- or 47-character body, a 46-character body that is not `Qm…`), a naked string that reads extra bytes (the zero-padding of Base58Btc, like the zero byte behind a leading `1`), and the trailing bytes of a wire input reject.
+- CID-05. The non-standard `Cidv2` and `Cidv3` sigils reject on build and decode: no producer of the versions exists anywhere in the workspace, so they carry no CID.
+- CID-06. The crate lints `unsafe_code = "forbid"` in `Cargo.toml`, the `SECURITY.md` security policy reports the supported versions and the private reporting channel, and the CI workflow runs the tests of the build without the `dag_cbor` feature.
+
+### Changed
+
+- BREAKING. `Cid::try_build` and every decode path reject a CID that violates the version rules, `Cid::try_from(&[u8])` rejects trailing bytes, and the non-standard versions reject. `CidError` carries the new `UnknownCidVersion` variant for the rejections, and the `Multiutil` variant transparent over the `BaseEncodedError` of the construction of an encoded CID.
+- BREAKING. The crate requires the released family majors: `multi-base` 2.0, `multi-cbor` 0.3 (with `tags`), `multi-codec` 5, `multi-hash` 6 (also in the dev-deps, with the `sha2` and `sha3` test families), `multi-trait` 2.0, and `multi-util` 4. The `BaseEncoded::new` of `multi-util` 4 is fallible, so `try_build_encoded` and `try_build_legacy_encoded` surface the unrepresentable base pairings through `CidError::Multiutil`, and the encoded-CID reads use the `from_preferred` wrap and the `to_inner` conversion of `BaseEncoded`. The `Cargo.lock` of the crate is in the repo.
+- BREAKING. The `LegacyEncodedCid` alias carries the crate's `LegacyCidEncoder` instead of `multi_util::Base58Encoder`, whose string parse takes only the naked v0 base58btc form of 46 `Qm…` characters and rejects every other string, so the legacy string route enforces the same naked-strings rule as the `EncodedCid` route.
+- The readable serde form rejects a `version` value that is not a CID version with one message, `Unknown Cid version`, where the former message over a version outside the codec table was `invalid cid version`.
+
 ## [0.7.0] - 2026-12-22
 
 ### Added
@@ -118,6 +138,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Notes
 
 - The `multi-base`, `multi-codec`, `multi-hash`, `multi-trait`, and `multi-util` dependencies use the published crates.io versions.
+
+[0.8.0]: https://github.com/cryptidtech/multi-cid/releases/tag/v0.8.0
 
 [0.7.0]: https://github.com/cryptidtech/multi-cid/releases/tag/v0.7.0
 

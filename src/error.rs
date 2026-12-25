@@ -19,6 +19,17 @@ pub enum Error {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum CidError {
+    /// Unknown Cid version
+    ///
+    /// The CID carries no known CID version: the v0 form requires the v0
+    /// pair of the `dag-pb` target codec and the `sha2-256` multihash of
+    /// exactly 32 octets, the only standard version above v0 is CID v1,
+    /// and the non-standard `Cidv2` and `Cidv3` sigils carry no producer.
+    #[error("Unknown Cid version")]
+    UnknownCidVersion,
+    /// A base encoding error of the wrapped CID value
+    #[error(transparent)]
+    Multiutil(#[from] multi_util::error::BaseEncodedError),
     /// Missing target codec
     #[error("Missing target data encoding codec")]
     MissingTargetCodec,
