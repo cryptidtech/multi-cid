@@ -73,14 +73,7 @@ pub(crate) fn to_wire(value: &Cid) -> Vec<u8> {
 /// after the multihash.
 #[cfg(all(feature = "serde", not(feature = "dag_cbor")))]
 pub(crate) fn from_wire(bytes: &[u8]) -> Result<Cid, Error> {
-    let (cid, remaining) = Cid::try_decode_from(bytes)?;
-    if !remaining.is_empty() {
-        return Err(Error::Multicodec(multi_codec::Error::TrailingData {
-            consumed: bytes.len() - remaining.len(),
-            remaining: remaining.len(),
-        }));
-    }
-    Ok(cid)
+    decode_exact(bytes)
 }
 
 /// Serialize the multiformats bytes of a CID
@@ -115,21 +108,18 @@ impl EncodeIntoBuffer for Cid {
     }
 }
 
-/// Try to deserialize a CID from the multiformats bytes at the start of
-/// `bytes`
+/// Try to deserialize a CID from the multiformats bytes, rejecting bytes
+/// behind the CID
 ///
-/// This impl does not reject bytes behind one CID: it decodes the first
-/// value and drops the rest. One serialized value of the serde form is
-/// exactly one CID, so the binary serde form rejects trailing bytes through
-/// its own `from_wire` decode instead. Callers parsing a byte stream that
-/// may carry trailing data keep this `TryFrom` form, which decodes the
-/// first value and ignores the rest.
+/// One input of this form carries exactly one CID, so the bytes behind the
+/// multihash reject with [`multi_codec::Error::TrailingData`]. Callers
+/// parsing a byte stream that may carry trailing data use
+/// [`TryDecodeFrom`], which decodes the first value and returns the rest.
 impl<'a> TryFrom<&'a [u8]> for Cid {
     type Error = Error;
 
     fn try_from(s: &'a [u8]) -> Result<Self, Self::Error> {
-        let (cid, _) = Self::try_decode_from(s)?;
-        Ok(cid)
+        decode_exact(s)
     }
 }
 
@@ -141,24 +131,30 @@ impl<'a> TryDecodeFrom<'a> for Cid {
     fn try_decode_from(bytes: &'a [u8]) -> Result<(Self, &'a [u8]), Self::Error> {
         // decode the codec at the start
         let (codec, ptr) = Codec::try_decode_from(bytes)?;
-        let (codec, target_codec, hash, ptr) = match codec {
-            // the codec is a modern Cid codec
-            Codec::Cidv1 | Codec::Cidv2 | Codec::Cidv3 => {
-                // decode the target encoding codec
-                let (target_codec, ptr) = Codec::try_decode_from(ptr)?;
+        let (codec, target_codec, hash, ptr) = if codec == Codec::Cidv1 {
+            // the only modern CID version: the non-standard Cidv2 and
+            // Cidv3 sigils carry no producer and reject (CID-05)
 
-                // decode the multihash
-                let (hash, ptr) = Multihash::try_decode_from(ptr)?;
+            // decode the target encoding codec
+            let (target_codec, ptr) = Codec::try_decode_from(ptr)?;
 
-                (codec, target_codec, hash, ptr)
-            }
-            _ => {
-                // everything else we assume is just a multihash codec
-                let (hash, ptr) = Multihash::try_decode_from(bytes)?;
+            // decode the multihash
+            let (hash, ptr) = Multihash::try_decode_from(ptr)?;
 
-                (Codec::Identity, Codec::DagPb, hash, ptr)
-            }
+            (codec, target_codec, hash, ptr)
+        } else {
+            // CID v0: the bytes are just the multiformats bytes of the
+            // multihash, so the v0 form has no version and target
+            // codec varints
+            let (hash, ptr) = Multihash::try_decode_from(bytes)?;
+
+            (Codec::Identity, Codec::DagPb, hash, ptr)
         };
+
+        // the version rules of the CID pair: the v0 form pins dag-pb and
+        // the sha2-256 digest of 32 octets (CID-01), and every codec that
+        // is not CID v0 or CID v1 rejects (CID-05)
+        crate::cid::validate_version(codec, target_codec, &hash)?;
 
         Ok((
             Self {
@@ -171,11 +167,25 @@ impl<'a> TryDecodeFrom<'a> for Cid {
     }
 }
 
+/// The CID of one multiformats byte string that carries exactly one CID
+///
+/// An input that carries bytes behind the multihash rejects, so the
+/// binary serde form reads one serialized value as one CID.
+fn decode_exact(bytes: &[u8]) -> Result<Cid, Error> {
+    let (cid, remaining) = Cid::try_decode_from(bytes)?;
+    if !remaining.is_empty() {
+        return Err(Error::Multicodec(multi_codec::Error::TrailingData {
+            consumed: bytes.len() - remaining.len(),
+            remaining: remaining.len(),
+        }));
+    }
+    Ok(cid)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use multi_hash::mh;
-    use multi_trait::{Null, TryDecodeFrom};
 
     /// build a multihash of `data` with `codec`, streaming the data
     #[cfg(not(feature = "pqc"))]
@@ -215,6 +225,7 @@ mod tests {
     #[test]
     #[cfg(not(feature = "pqc"))]
     fn test_v0_fallback_rejects_a_non_sha2_256_multihash() {
+        use multi_trait::Null;
         // a bare sha3-512 multihash is not the v0 form
         let bytes = Vec::from(multihash(Codec::Sha3512, b"for great justice"));
         assert!(Cid::try_from(bytes.as_ref()).is_err(), "sha3-512 v0");
@@ -263,6 +274,7 @@ mod tests {
     #[test]
     #[cfg(not(feature = "pqc"))]
     fn test_try_from_rejects_bytes_behind_the_multihash() {
+        use multi_trait::TryDecodeFrom;
         let mut bytes = v0_wire(b"for great justice, move every zig!");
         bytes.push(0xff);
         assert!(Cid::try_from(bytes.as_ref()).is_err(), "v0 trailing");

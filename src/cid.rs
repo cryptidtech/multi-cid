@@ -34,8 +34,9 @@ impl BaseEncoder for CidEncoder {
     }
 
     fn from_base_encoded(s: &str) -> Result<Vec<(Base, Vec<u8>)>, multi_util::Error> {
-        // First try permissive multibase decoding (prefix-based).
-        if let Ok((base, data)) = multi_base::decode(s, false) {
+        // First try strict multibase decoding (prefix-based). The strict
+        // decode rejects the non-canonical case-violating forms
+        if let Ok((base, data)) = multi_base::decode(s, true) {
             return Ok(vec![(base, data)]);
         }
         // Try Base58Btc explicitly before the general detected fallback.
@@ -60,6 +61,39 @@ impl BaseEncoder for CidEncoder {
 /// a multibase encoded Cid that detects encoding while decoding. this allows transparent support
 /// for `Base58Btc` encoded v0 Cid's as well as multibase encoded v1 Cid's
 pub type EncodedCid = BaseEncoded<Cid, CidEncoder>;
+
+/// Check the version rules of the CID pair of `codec`, `target_codec`, and
+/// `hash`
+///
+/// The audit findings CID-01, CID-02, and CID-05 pin the versions a CID can
+/// carry: the v0 form is the pair of the `dag-pb` target codec and the
+/// `sha2-256` multihash of exactly 32 octets, the only standard version
+/// above v0 is CID v1 with any target codec and multihash, every other
+/// multicodec is not a CID version at all, and the non-standard `Cidv2` and
+/// `Cidv3` sigils carry no producer in the workspace, so they reject.
+pub(crate) fn validate_version(
+    codec: Codec,
+    target_codec: Codec,
+    hash: &Multihash,
+) -> Result<(), CidError> {
+    match codec {
+        // the v0 pair: the dag-pb target and the v0 hash rule
+        Codec::Identity => {
+            if target_codec != Codec::DagPb {
+                return Err(CidError::UnknownCidVersion);
+            }
+            if hash.codec() != Codec::Sha2256 || hash.as_ref().len() != 32 {
+                return Err(CidError::UnknownCidVersion);
+            }
+            Ok(())
+        }
+        // the only modern CID version
+        Codec::Cidv1 => Ok(()),
+        // the non-standard Cidv2 and Cidv3 sigils and every codec that is
+        // not a CID version at all
+        _ => Err(CidError::UnknownCidVersion),
+    }
+}
 
 /// implementation of cid
 #[derive(Clone, Eq, Ord, PartialOrd, PartialEq)]
@@ -203,22 +237,31 @@ impl Builder {
     }
 
     /// build the cid
+    ///
+    /// The version rules apply (CID-01, CID-02, CID-05): the build accepts
+    /// only the v0 pair of [`Codec::DagPb`] and a `sha2-256` multihash of
+    /// 32 octets, and CID v1; the non-standard `Cidv2` and `Cidv3` sigils
+    /// and every codec that is not a CID version reject with
+    /// [`CidError::UnknownCidVersion`].
     pub fn try_build(&self) -> Result<Cid, Error> {
-        if let Some(codec) = self.codec {
-            // build a v1 or later Cid
-            Ok(Cid {
-                codec,
-                target_codec: self.target_codec.ok_or(CidError::MissingTargetCodec)?,
-                hash: self.hash.clone().ok_or(CidError::MissingHash)?,
-            })
-        } else {
-            // build a v0 Cid
-            Ok(Cid {
-                codec: Codec::Identity,
-                target_codec: self.target_codec.unwrap_or(Codec::DagPb),
-                hash: self.hash.clone().ok_or(CidError::MissingHash)?,
-            })
-        }
+        // the version of the build: the legacy default is CID v0
+        let codec = self.codec.unwrap_or(Codec::Identity);
+
+        // the target codec of the build: the v0 form defaults to dag-pb,
+        // the CID v1 form requires an explicit target
+        let target_codec = match codec {
+            Codec::Identity => self.target_codec.unwrap_or(Codec::DagPb),
+            _ => self.target_codec.ok_or(CidError::MissingTargetCodec)?,
+        };
+        let hash = self.hash.clone().ok_or(CidError::MissingHash)?;
+
+        validate_version(codec, target_codec, &hash)?;
+
+        Ok(Cid {
+            codec,
+            target_codec,
+            hash,
+        })
     }
 }
 
@@ -388,6 +431,17 @@ mod tests {
         hasher.try_build().unwrap()
     }
 
+    /// the lowercase hex of `bytes`, for a multibase form in the tests
+    fn to_hex(bytes: &[u8]) -> String {
+        let mut out = String::with_capacity(bytes.len() * 2);
+        for b in bytes {
+            let (hi, lo) = ((*b) >> 4, (*b) & 0x0f);
+            out.push(char::from_digit(u32::from(hi), 16).expect("a hex digit"));
+            out.push(char::from_digit(u32::from(lo), 16).expect("a hex digit"));
+        }
+        out
+    }
+
     // CID-02: try_build accepts only the v0 pair and CID v1
 
     #[test]
@@ -432,9 +486,7 @@ mod tests {
             .try_build();
         assert!(built.is_err(), "the v0 pair with a sha3-512 digest built");
 
-        let built = Builder::default()
-            .with_hash(&Multihash::null())
-            .try_build();
+        let built = Builder::default().with_hash(&Multihash::null()).try_build();
         assert!(built.is_err(), "the v0 pair with an identity digest built");
 
         // the controls: the default builder builds the v0 pair, and an
@@ -481,18 +533,14 @@ mod tests {
             .try_build()
             .unwrap();
         let bytes: Vec<u8> = v1.clone().into();
-        let s = format!(
-            "f{}ff",
-            bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
-        );
+        let s = format!("f{}ff", to_hex(&bytes));
         assert!(EncodedCid::try_from(s.as_str()).is_err(), "hex + ff");
 
         // the controls: the clean naked v0 string and the clean hex form
         // parse
         let v0 = EncodedCid::try_from(V0_STRING).unwrap();
         assert_eq!(v0.target_codec, Codec::DagPb);
-        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        let parsed = EncodedCid::try_from(format!("f{hex}").as_str()).unwrap();
+        let parsed = EncodedCid::try_from(format!("f{}", to_hex(&bytes)).as_str()).unwrap();
         assert_eq!(*parsed, v1);
     }
 }

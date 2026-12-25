@@ -79,6 +79,7 @@ fn sample_cid_bytes() -> Vec<u8> {
 
 /// wrap the bytes in the IPLD DAG-CBOR tag 42 envelope that the binary
 /// serde form carries under the `dag_cbor` feature
+#[cfg(feature = "dag_cbor")]
 fn tagged_bytes(bytes: &[u8]) -> Vec<u8> {
     multi_cbor::to_vec(&multi_cbor::tags::Tagged::new(
         Some(42_u64),

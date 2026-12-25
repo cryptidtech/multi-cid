@@ -16,9 +16,9 @@
 
 use multi_hash::mh;
 use multi_trait::Null;
-use serde_test::{
-    assert_de_tokens, assert_de_tokens_error, assert_tokens, Configure, Token,
-};
+#[cfg(not(feature = "pqc"))]
+use serde_test::assert_de_tokens;
+use serde_test::{assert_de_tokens_error, assert_tokens, Configure, Token};
 
 // the readable pins, verbatim from the single-form implementation of
 // multi-cid 0.4
@@ -236,7 +236,6 @@ fn readable_tokens(version: u64) -> [Token; 13] {
 }
 
 #[test]
-#[cfg(not(feature = "pqc"))]
 fn test_readable_rejects_a_non_cid_version() {
     for version in [2_u64, 3, 85] {
         assert_de_tokens_error::<serde_test::Readable<multi_cid::Cid>>(
@@ -261,7 +260,6 @@ fn test_readable_accepts_the_v0_pair() {
 }
 
 #[test]
-#[cfg(not(feature = "pqc"))]
 fn test_readable_rejects_a_broken_v0_pair() {
     // CID-02: a v0 CID carries the dag-pb target and the v0 hash rule, so
     // the readable struct with a raw encoding rejects
