@@ -7,6 +7,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-27
+
+### CI
+
+- Updated the `dtolnay/rust-toolchain` action pin in `.github/workflows/rust.yml` to `e3de266d830a87de7ef0d2a8fd0427848d6e58f1` (PR #19).
+- Bumped the `actions/checkout` action pin from `4.4.0` to `7.0.1` (PR #20).
+
+### Dependencies
+
+- Bumped the patch group with 21 updates (PR #21): `anstyle`, `autocfg`, `block-buffer`, `clap`, `clap_builder`, `cpufeatures`, `find-msvc-tools`, `getrandom`, `hashbrown`, `hybrid-array`, `keccak`, `libc`, `memchr`, `r-efi`, `rand`, `rustix`, `sha2`, `toml_edit`, `toml_parser`, `zerocopy`, and `zerocopy-derive`.
+- Bumped the minor group with 5 updates (PR #22): `borsh`, `borsh-derive`, `cc`, `indexmap`, and `unicode-segmentation`.
+
 ## [0.8.0] - 2026-12-25
 
 ### Security
@@ -80,6 +92,12 @@ The hardening release of the security audit findings CID-01 through CID-06 (plan
 
 - The crate no longer builds with `--all-features`, which now carries both wire forms. The MSRV check, lint, build, and test steps run once per valid feature set: the multiformats build (the default), the vbare build, and both forms without serde.
 - Added a macOS build job covering aarch64-apple-darwin and x86_64-apple-darwin on the self-hosted macOS runner pool.
+
+## [0.4.0] - 2026-10-29
+
+### Changed
+
+- Raised the dependency requirements to the released family majors: `multi-codec` 1.6 → 2, `multi-hash` 2.0 → 4, and `multi-util` 1.2 → 2. The commit changed the manifest only.
 
 ## [0.3.0] - 2026-10-08
 
