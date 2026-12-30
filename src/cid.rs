@@ -154,14 +154,65 @@ pub(crate) fn validate_version(
 }
 
 /// implementation of cid
+///
+/// The pair of `target_codec` and `hash` is immutable from outside the
+/// crate (CID-08): the fields are `pub(crate)`, [`Builder`] is the only
+/// constructor, and no setter exists. The read route is the getters; the
+/// v0 encoder of the multiformats form omits `target_codec` — the bytes
+/// of a CID v0 are only the bytes of the multihash — so a public write of
+/// the field would make two unequal values with equal bytes, and the
+/// private field removes that way.
 #[derive(Clone, Eq, Ord, PartialOrd, PartialEq)]
 pub struct Cid {
     /// the version of the Cid
     pub(crate) codec: Codec,
     /// target encoding codec
-    pub target_codec: Codec,
+    pub(crate) target_codec: Codec,
     /// multihash of the target
-    pub hash: Multihash,
+    pub(crate) hash: Multihash,
+}
+
+impl Cid {
+    /// the target encoding codec of the CID
+    ///
+    /// CID-08: the fields are `pub(crate)` and this getter is the
+    /// outside read route. The v0 encoder omits `target_codec`, so the
+    /// private field keeps the built v0 pair (`dag-pb`) authoritative;
+    /// the setter does not exist.
+    #[must_use]
+    pub const fn target_codec(&self) -> Codec {
+        self.target_codec
+    }
+
+    /// the multihash of the target of the CID
+    ///
+    /// CID-08: this getter is the outside read route; a write stays
+    /// inside this crate behind the [`Builder`], the only constructor.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// # use multi_cid::Cid;
+    /// # let cid = Cid::default();
+    /// let hash = cid.hash();
+    /// # let _ = hash;
+    /// ```
+    ///
+    /// A direct write of the field fails to compile (CID-08), so two
+    /// unequal values cannot carry equal bytes through a later field
+    /// edit:
+    ///
+    /// ```compile_fail
+    /// use multi_cid::Cid;
+    ///
+    /// let mut cid = Cid::default();
+    /// let other = Cid::default();
+    /// cid.hash = other.hash;
+    /// ```
+    #[must_use]
+    pub const fn hash(&self) -> &Multihash {
+        &self.hash
+    }
 }
 
 impl Default for Cid {
@@ -237,6 +288,11 @@ pub struct Builder {
     codec: Option<Codec>,
     target_codec: Option<Codec>,
     hash: Option<Multihash>,
+    // the base encoding drives only the base-encoded builds, whose
+    // decode reads the `multiformats` wire form (CID-07): without the
+    // feature the structural `try_build` is the whole build surface, and
+    // it reads every other field
+    #[cfg(feature = "multiformats")]
     base_encoding: Option<Base>,
 }
 
@@ -266,6 +322,10 @@ impl Builder {
     }
 
     /// set the base encoding codec
+    ///
+    /// Present only with the `multiformats` feature (CID-07): the base
+    /// encoding drives only the base-encoded builds.
+    #[cfg(feature = "multiformats")]
     #[must_use]
     pub const fn with_base_encoding(mut self, base: Base) -> Self {
         self.base_encoding = Some(base);
@@ -273,6 +333,12 @@ impl Builder {
     }
 
     /// build a base encoded cid
+    ///
+    /// Present only with the `multiformats` feature (CID-07): the
+    /// `LegacyEncodedCid` decode reads the `multiformats` wire form,
+    /// whose `Cid: Into<Vec<u8>>` bound no build without the feature
+    /// carries.
+    #[cfg(feature = "multiformats")]
     pub fn try_build_legacy_encoded(&self) -> Result<LegacyEncodedCid, Error> {
         if self.codec.is_some() {
             return Err(CidError::ModernCid.into());
@@ -284,6 +350,11 @@ impl Builder {
     }
 
     /// build a base encoded cid
+    ///
+    /// Present only with the `multiformats` feature (CID-07): the
+    /// `EncodedCid` decode reads the `multiformats` wire form, whose
+    /// `Cid: Into<Vec<u8>>` bound no build without the feature carries.
+    #[cfg(feature = "multiformats")]
     pub fn try_build_encoded(&self) -> Result<EncodedCid, Error> {
         if self.codec.is_none() {
             return Err(CidError::LegacyCid.into());
@@ -466,6 +537,38 @@ mod tests {
         assert_eq!(v1, EncodedCid::try_from(s.as_str()).unwrap());
     }
 
+    // CID-08: the getters return the built values, and the direct field
+    // access of the compile_fail doctest pins the private fields
+
+    #[test]
+    fn test_getters_return_the_built_values() {
+        let mut hasher = mh::Builder::new(Codec::Sha3512).unwrap();
+        hasher.update(b"for great justice, move every zig!");
+        let hash = hasher.try_build().unwrap();
+
+        let v1 = Builder::new(Codec::Cidv1)
+            .with_target_codec(Codec::DagCbor)
+            .with_hash(&hash)
+            .try_build()
+            .unwrap();
+        assert_eq!(v1.target_codec(), Codec::DagCbor);
+        assert_eq!(v1.hash(), &hash);
+        assert_eq!(v1.hash().codec(), Codec::Sha3512);
+    }
+
+    #[test]
+    #[cfg(not(feature = "pqc"))]
+    fn test_v0_getters_return_the_built_pair() {
+        let mut hasher = mh::Builder::new(Codec::Sha2256).unwrap();
+        hasher.update(b"for great justice, move every zig!");
+        let hash = hasher.try_build().unwrap();
+
+        let v0 = Builder::default().with_hash(&hash).try_build().unwrap();
+        assert_eq!(v0.target_codec(), Codec::DagPb);
+        assert_eq!(v0.hash(), &hash);
+        assert_eq!(v0.hash().codec(), Codec::Sha2256);
+    }
+
     #[test]
     fn test_null() {
         let cid1 = Cid::null();
@@ -491,6 +594,7 @@ mod tests {
     }
 
     /// the lowercase hex of `bytes`, for a multibase form in the tests
+    #[cfg(feature = "multiformats")]
     fn to_hex(bytes: &[u8]) -> String {
         let mut out = String::with_capacity(bytes.len() * 2);
         for b in bytes {

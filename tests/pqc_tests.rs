@@ -161,6 +161,8 @@ fn test_decode_stays_permissive_for_a_sub_384_codec() {
     let (decoded, remaining) = Cid::try_decode_from(&cid_bytes).unwrap();
     assert_eq!(remaining, b"");
     assert_eq!(decoded.codec(), Codec::Cidv1);
-    assert_eq!(decoded.target_codec, Codec::Raw);
-    assert_eq!(decoded.hash.codec(), Codec::Sha2256);
+    // CID-08: the fields are `pub(crate)`, so the outside reads go
+    // through the documented getters
+    assert_eq!(decoded.target_codec(), Codec::Raw);
+    assert_eq!(decoded.hash().codec(), Codec::Sha2256);
 }
