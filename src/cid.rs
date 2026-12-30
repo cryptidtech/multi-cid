@@ -237,6 +237,11 @@ pub struct Builder {
     codec: Option<Codec>,
     target_codec: Option<Codec>,
     hash: Option<Multihash>,
+    // the base encoding drives only the base-encoded builds, whose
+    // decode reads the `multiformats` wire form (CID-07): without the
+    // feature the structural `try_build` is the whole build surface, and
+    // it reads every other field
+    #[cfg(feature = "multiformats")]
     base_encoding: Option<Base>,
 }
 
@@ -266,6 +271,10 @@ impl Builder {
     }
 
     /// set the base encoding codec
+    ///
+    /// Present only with the `multiformats` feature (CID-07): the base
+    /// encoding drives only the base-encoded builds.
+    #[cfg(feature = "multiformats")]
     #[must_use]
     pub const fn with_base_encoding(mut self, base: Base) -> Self {
         self.base_encoding = Some(base);
@@ -273,6 +282,12 @@ impl Builder {
     }
 
     /// build a base encoded cid
+    ///
+    /// Present only with the `multiformats` feature (CID-07): the
+    /// `LegacyEncodedCid` decode reads the `multiformats` wire form,
+    /// whose `Cid: Into<Vec<u8>>` bound no build without the feature
+    /// carries.
+    #[cfg(feature = "multiformats")]
     pub fn try_build_legacy_encoded(&self) -> Result<LegacyEncodedCid, Error> {
         if self.codec.is_some() {
             return Err(CidError::ModernCid.into());
@@ -284,6 +299,11 @@ impl Builder {
     }
 
     /// build a base encoded cid
+    ///
+    /// Present only with the `multiformats` feature (CID-07): the
+    /// `EncodedCid` decode reads the `multiformats` wire form, whose
+    /// `Cid: Into<Vec<u8>>` bound no build without the feature carries.
+    #[cfg(feature = "multiformats")]
     pub fn try_build_encoded(&self) -> Result<EncodedCid, Error> {
         if self.codec.is_none() {
             return Err(CidError::LegacyCid.into());
@@ -491,6 +511,7 @@ mod tests {
     }
 
     /// the lowercase hex of `bytes`, for a multibase form in the tests
+    #[cfg(feature = "multiformats")]
     fn to_hex(bytes: &[u8]) -> String {
         let mut out = String::with_capacity(bytes.len() * 2);
         for b in bytes {
