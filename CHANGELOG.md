@@ -7,6 +7,39 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
+### Security
+
+- CID-07: the base-encoded builders (`with_base_encoding`, the
+  `base_encoding` builder field, `try_build_encoded`,
+  `try_build_legacy_encoded`) are feature-gated on `multiformats`. A
+  build without that wire form compiles, and CI checks and lints it
+  (`cargo +1.99.1 check --no-default-features` and the zero-feature
+  clippy run); the two E0599 errors of the audit build no longer occur.
+  A build without the feature no longer reaches the base-encoded
+  builders.
+- CID-08: the `target_codec` and `hash` fields become `pub(crate)` with
+  documented getters `target_codec()` and `hash()`; `Builder` stays the
+  only constructor and no setter exists. A `compile_fail` doc test
+  rejects the field access. The v0 encoder omits `target_codec`, so the
+  private field removes the only way to make two unequal values with
+  equal bytes.
+- XC-12: new fuzz crate with the `cid_decode` target: it decodes
+  arbitrary bytes and re-encodes the value, expecting the same consumed
+  bytes. The fuzz lockfile is committed, and a Fuzz workflow runs the
+  single target on the nightly toolchain.
+- X4: the CI toolchains are pinned explicitly. The MSRV job states
+  `toolchain: 1.99.1` on the action snapshot, runs `cargo +1.99.1
+  check`, and prints `rustc +1.99.1 --version`; the fuzz job states
+  `toolchain: nightly`.
+- XC-16: the audit workflow adds the license gate, running `cargo deny
+  check advisories bans licenses sources` on the weekly cron; the
+  `[licenses]` block carries the family allow list.
+- XC-11: SECURITY.md documents the CI trust model: the self-hosted
+  runners execute code from branches of this repository, forked pull
+  requests do not run, and the maintainers accept this risk.
+
 ## [0.8.1] - 2026-12-27
 
 ### CI
